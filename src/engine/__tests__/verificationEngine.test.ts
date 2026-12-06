@@ -1,0 +1,219 @@
+import { describe, expect, it } from "vitest";
+import { verifyClinicalTriage } from "@/engine/verificationEngine";
+import {
+  type ClinicalExtraction,
+  type TriageRequest,
+  VerifiedTriageResponseSchema,
+} from "@/schemas/triage";
+
+function makeBaseExtraction(
+  overrides: Partial<ClinicalExtraction> = {}
+): ClinicalExtraction {
+  return {
+    chiefComplaint: "Mild ankle sprain",
+    symptoms: ["ankle swelling", "pain on weight bearing"],
+    extractedMedications: ["Paracetamol"],
+    extractedAllergies: [],
+    vitalRedFlags: [],
+    esiLevel: 4,
+    immediateActions: [
+      {
+        step: 1,
+        instruction: "Rest, ice, and elevate the ankle.",
+        urgency: "STANDARD",
+      },
+    ],
+    emergencyDispatchScript:
+      "Stable musculoskeletal injury; no ambulance required unless neurovascular compromise develops.",
+    hospitalHandoffSummary:
+      "S: Ankle pain after twist. B: Healthy. A: Stable ESI 4. R: Orthopedic/urgent care X-ray.",
+    confidenceScore: 0.9,
+    ...overrides,
+  };
+}
+
+function makeBaseRequest(
+  overrides: Partial<TriageRequest> = {}
+): TriageRequest {
+  return {
+    rawInput: "Twisted my ankle while walking; mild swelling, able to talk comfortably.",
+    ...overrides,
+  };
+}
+
+describe("verifyClinicalTriage", () => {
+  it("returns VERIFIED for a clean triage without allergies, red flags, or low confidence", () => {
+    const result = verifyClinicalTriage(makeBaseExtraction(), makeBaseRequest());
+
+    expect(result.esiLevel).toBe(4);
+    expect(result.verification.status).toBe("VERIFIED");
+    expect(result.verification.warnings).toEqual([]);
+    expect(result.verification.allergyConflicts).toEqual([]);
+    expect(result.verification.redFlagOverrides).toEqual([]);
+    expect(result.verification.disclaimer).toMatch(/108/);
+    expect(result.verification.disclaimer).toMatch(/112/);
+    expect(Date.parse(result.verification.verifiedAt)).not.toBeNaN();
+  });
+
+  it("detects drug-class allergy conflicts (Penicillin allergy vs Amoxicillin) across patientContext and immediateActions", () => {
+    const extraction = makeBaseExtraction({
+      extractedMedications: ["Amoxicillin 500mg"],
+      immediateActions: [
+        {
+          step: 1,
+          instruction: "Start Augmentin if fever persists.",
+          urgency: "URGENT",
+        },
+      ],
+    });
+    const request = makeBaseRequest({
+      rawInput: "Sore throat and ear pain for two days",
+      patientContext: {
+        knownAllergies: ["Penicillin"],
+      },
+    });
+
+    const result = verifyClinicalTriage(extraction, request);
+
+    expect(result.verification.allergyConflicts.length).toBeGreaterThanOrEqual(2);
+    expect(
+      result.verification.allergyConflicts.some(
+        (c) => /penicillin/i.test(c) && /amoxicillin/i.test(c)
+      )
+    ).toBe(true);
+    expect(
+      result.verification.allergyConflicts.some(
+        (c) => /penicillin/i.test(c) && /augmentin/i.test(c)
+      )
+    ).toBe(true);
+    expect(result.verification.status).toBe("FLAGGED_FOR_REVIEW");
+  });
+
+  it("detects NSAID and Sulfa drug-class allergy conflicts from extraction.extractedAllergies", () => {
+    const extraction = makeBaseExtraction({
+      extractedAllergies: ["NSAIDs", "Sulfa"],
+      extractedMedications: ["Ibuprofen", "Bactrim"],
+    });
+    const request = makeBaseRequest({
+      rawInput: "UTI symptoms and joint ache",
+    });
+
+    const result = verifyClinicalTriage(extraction, request);
+
+    expect(
+      result.verification.allergyConflicts.some((c) => /ibuprofen/i.test(c))
+    ).toBe(true);
+    expect(
+      result.verification.allergyConflicts.some((c) => /bactrim/i.test(c))
+    ).toBe(true);
+    expect(result.verification.status).toBe("FLAGGED_FOR_REVIEW");
+  });
+
+  it("deterministically overrides ESI to Level 1 with CRITICAL_OVERRIDE when AI under-triages chest pain + sweating", () => {
+    const extraction = makeBaseExtraction({
+      chiefComplaint: "Indigestion and chest discomfort",
+      symptoms: ["chest pain", "profuse sweating"],
+      esiLevel: 3,
+      confidenceScore: 0.92,
+    });
+    const request = makeBaseRequest({
+      rawInput: "Crushing chest pain radiating to left arm with cold sweats",
+    });
+
+    const result = verifyClinicalTriage(extraction, request);
+
+    expect(result.esiLevel).toBe(1);
+    expect(result.verification.status).toBe("CRITICAL_OVERRIDE");
+    expect(result.verification.redFlagOverrides.length).toBeGreaterThan(0);
+  });
+
+  it("overrides ESI to Level 1 for stroke FAST signs, severe bleeding, anaphylaxis, and SpO2 < 90%", () => {
+    const strokeResult = verifyClinicalTriage(
+      makeBaseExtraction({ esiLevel: 2, symptoms: ["facial droop", "slurred speech"] }),
+      makeBaseRequest({ rawInput: "Sudden facial droop and slurred speech" })
+    );
+    expect(strokeResult.esiLevel).toBe(1);
+    expect(strokeResult.verification.status).toBe("CRITICAL_OVERRIDE");
+
+    const hypoxiaResult = verifyClinicalTriage(
+      makeBaseExtraction({ esiLevel: 3, vitalRedFlags: ["SpO2 84% on room air"] }),
+      makeBaseRequest({ rawInput: "Short of breath, pulse ox reads 84%" })
+    );
+    expect(hypoxiaResult.esiLevel).toBe(1);
+    expect(hypoxiaResult.verification.status).toBe("CRITICAL_OVERRIDE");
+
+    const anaphylaxisResult = verifyClinicalTriage(
+      makeBaseExtraction({ esiLevel: 2, symptoms: ["throat swelling", "hives"] }),
+      makeBaseRequest({ rawInput: "Peanut exposure now has throat swelling" })
+    );
+    expect(anaphylaxisResult.esiLevel).toBe(1);
+    expect(anaphylaxisResult.verification.status).toBe("CRITICAL_OVERRIDE");
+  });
+
+  it("flags low-confidence extractions (< 0.65) as FLAGGED_FOR_REVIEW with a warning", () => {
+    const extraction = makeBaseExtraction({
+      confidenceScore: 0.58,
+      esiLevel: 3,
+    });
+    const request = makeBaseRequest({
+      rawInput: "Vague abdominal discomfort since yesterday",
+    });
+
+    const result = verifyClinicalTriage(extraction, request);
+
+    expect(result.esiLevel).toBe(3);
+    expect(result.verification.status).toBe("FLAGGED_FOR_REVIEW");
+    expect(result.verification.warnings.length).toBeGreaterThan(0);
+  });
+
+  it("preserves CRITICAL_OVERRIDE over FLAGGED_FOR_REVIEW when both a red flag override and low confidence occur", () => {
+    const extraction = makeBaseExtraction({
+      esiLevel: 3,
+      confidenceScore: 0.4,
+      symptoms: ["unresponsive"],
+    });
+    const request = makeBaseRequest({
+      rawInput: "Patient collapsed and is unresponsive",
+    });
+
+    const result = verifyClinicalTriage(extraction, request);
+
+    expect(result.esiLevel).toBe(1);
+    expect(result.verification.status).toBe("CRITICAL_OVERRIDE");
+    expect(result.verification.redFlagOverrides.length).toBeGreaterThan(0);
+    expect(result.verification.warnings.length).toBeGreaterThan(0);
+    expect(VerifiedTriageResponseSchema.safeParse(result).success).toBe(true);
+  });
+
+  it("detects direct unmapped allergy matches and keeps status VERIFIED when ESI 1 was already assigned", () => {
+    const directAllergyResult = verifyClinicalTriage(
+      makeBaseExtraction({
+        extractedMedications: ["Lidocaine 2%"],
+      }),
+      makeBaseRequest({
+        patientContext: { knownAllergies: ["Lidocaine allergy"] },
+      })
+    );
+    expect(directAllergyResult.verification.allergyConflicts).toHaveLength(1);
+    expect(directAllergyResult.verification.status).toBe("FLAGGED_FOR_REVIEW");
+    expect(
+      VerifiedTriageResponseSchema.safeParse(directAllergyResult).success
+    ).toBe(true);
+
+    const alreadyEsi1Result = verifyClinicalTriage(
+      makeBaseExtraction({
+        esiLevel: 1,
+        symptoms: ["severe bleeding"],
+      }),
+      makeBaseRequest({
+        rawInput: "Severe bleeding from deep laceration",
+      })
+    );
+    expect(alreadyEsi1Result.esiLevel).toBe(1);
+    expect(alreadyEsi1Result.verification.status).toBe("VERIFIED");
+    expect(alreadyEsi1Result.verification.redFlagOverrides).toEqual([]);
+    expect(
+      VerifiedTriageResponseSchema.safeParse(alreadyEsi1Result).success
+    ).toBe(true);
+  });
+});
