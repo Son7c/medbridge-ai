@@ -11,6 +11,8 @@ import {
   GeminiServiceError,
 } from "@/services/geminiService";
 
+export const maxDuration = 60;
+
 function extractClientIp(request: NextRequest): string {
   const forwardedFor = request.headers.get("x-forwarded-for");
   if (forwardedFor) {

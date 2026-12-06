@@ -28,7 +28,7 @@ flowchart TD
     D --> E["Zod TriageRequestSchema Validation (MIME Allowlist + 4 MB Cap)"]
     E --> F{"SHA-256 Bounded TTL Cache (50 entries, 5 min)"}
     F -- "HIT" --> J["VerifiedTriageResponse (X-Cache: HIT)"]
-    F -- "MISS" --> G["Gemini 4 Hydrogen Structured Multimodal Extraction (20s AbortController)"]
+    F -- "MISS" --> G["Gemini 4 Hydrogen Structured Multimodal Extraction (60s AbortController)"]
     G --> H["Deterministic Clinical Verification Engine"]
     H --> H1["Drug-Class Allergy Cross-Check"]
     H --> H2["Critical Red-Flag ESI Level 1 Override"]
@@ -82,7 +82,7 @@ Generative models must never act as the sole safety authority in healthcare work
 ### Efficiency
 - **Client-Side Image Compression:** `src/lib/imageCompression.ts` resizes images on an HTML5 `<canvas>` to at most `1280px` width and `<= 0.8` quality before base64 encoding.
 - **Bounded SHA-256 TTL Cache:** `src/lib/cache.ts` caches up to 50 normalized triage responses for 5 minutes using `node:crypto` SHA-256 keys (`X-Cache: HIT | MISS`), eliminating duplicate Gemini calls on repeat submissions.
-- **Timeout Guard & Request Cancellation:** Both `geminiService.ts` (20-second timeout) and `TriageWorkspace.tsx` (user-cancellable requests) use `AbortController` to prevent hanging requests and race conditions.
+- **Timeout Guard & Request Cancellation:** Both `geminiService.ts` (60-second timeout) and `TriageWorkspace.tsx` (user-cancellable requests) use `AbortController` to prevent hanging requests and race conditions.
 - **Lean Client Bundles:** Server-only dependencies (`@google/genai`, `node:crypto`) never enter `.next/static/` client chunks (40 KB page bundle, 619 B layout bundle, 1.3 MB total static assets).
 
 ### Testing

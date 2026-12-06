@@ -9,6 +9,9 @@ const { generateContentMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@google/genai", () => ({
+  ThinkingLevel: {
+    LOW: "LOW",
+  },
   GoogleGenAI: class MockGoogleGenAI {
     models = {
       generateContent: generateContentMock,
@@ -216,7 +219,7 @@ describe("POST /api/triage", () => {
     const responsePromise = triagePost(
       makeJsonRequest({ rawInput: "Headache and dizziness for two hours" })
     );
-    await vi.advanceTimersByTimeAsync(20_005);
+    await vi.advanceTimersByTimeAsync(60_005);
 
     const res = await responsePromise;
     expect(res.status).toBe(504);

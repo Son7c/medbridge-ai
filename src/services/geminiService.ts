@@ -1,4 +1,9 @@
-import { GoogleGenAI, type Content, type Part } from "@google/genai";
+import {
+  GoogleGenAI,
+  ThinkingLevel,
+  type Content,
+  type Part,
+} from "@google/genai";
 import { z } from "zod";
 import {
   ClinicalExtractionSchema,
@@ -7,7 +12,7 @@ import {
 } from "@/schemas/triage";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
-export const GEMINI_TIMEOUT_MS = 20_000;
+export const GEMINI_TIMEOUT_MS = 60_000;
 
 export type GeminiErrorCode =
   | "CONFIGURATION_ERROR"
@@ -115,6 +120,13 @@ function isAbortOrTimeoutError(error: unknown, signal: AbortSignal): boolean {
   return false;
 }
 
+function hasHttpStatus(error: unknown, statusCode: number): boolean {
+  if (typeof error !== "object" || error === null || !("status" in error)) {
+    return false;
+  }
+  return (error as { readonly status?: unknown }).status === statusCode;
+}
+
 function normalizeGeminiError(
   error: unknown,
   signal: AbortSignal
@@ -125,8 +137,15 @@ function normalizeGeminiError(
   if (isAbortOrTimeoutError(error, signal)) {
     return new GeminiServiceError(
       "TIMEOUT",
-      "Clinical AI analysis timed out after 20 seconds. Please retry or contact emergency services (108 / 112) if urgent.",
+      "Clinical AI analysis timed out after 60 seconds. Please retry or contact emergency services (108 / 112) if urgent.",
       504
+    );
+  }
+  if (hasHttpStatus(error, 503)) {
+    return new GeminiServiceError(
+      "UPSTREAM_ERROR",
+      "Clinical AI model is temporarily experiencing high demand. Please retry in a few seconds.",
+      502
     );
   }
   return new GeminiServiceError(
@@ -168,7 +187,7 @@ export async function analyzeClinicalTriage(
       reject(
         new GeminiServiceError(
           "TIMEOUT",
-          "Clinical AI analysis timed out after 20 seconds. Please retry or contact emergency services (108 / 112) if urgent.",
+          "Clinical AI analysis timed out after 60 seconds. Please retry or contact emergency services (108 / 112) if urgent.",
           504
         )
       );
@@ -185,6 +204,9 @@ export async function analyzeClinicalTriage(
           responseMimeType: "application/json",
           responseJsonSchema: z.toJSONSchema(ClinicalExtractionSchema),
           temperature: 0.1,
+          ...(model.startsWith("gemini-4")
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+            : {}),
           abortSignal: controller.signal,
         },
       }),
