@@ -1,6 +1,17 @@
-import type { Metadata } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import {
+  IBM_Plex_Mono,
+  Newsreader,
+  Plus_Jakarta_Sans,
+} from "next/font/google";
 import "./globals.css";
+
+const newsreader = Newsreader({
+  variable: "--font-newsreader",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  display: "swap",
+});
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta-sans",
@@ -8,9 +19,10 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
+const ibmPlexMono = IBM_Plex_Mono({
+  variable: "--font-ibm-plex-mono",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
   display: "swap",
 });
 
@@ -20,13 +32,17 @@ export const metadata: Metadata = {
     "Multimodal clinical intake structuring, deterministic safety verification, ESI acuity scoring, and 108/112 emergency handoff support.",
 };
 
+export const viewport: Viewport = {
+  themeColor: "#F6F4EF",
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} h-full`}
+      className={`${newsreader.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable} h-full`}
     >
-      <body className="flex min-h-full flex-col">
+      <body className="flex min-h-full flex-col bg-[#F6F4EF] text-[#18181B]">
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>

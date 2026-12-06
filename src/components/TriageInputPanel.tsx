@@ -153,12 +153,27 @@ function formatByteSize(bytes: number): string {
 
 function AttachmentIcon({ mimeType }: { readonly mimeType: string }) {
   if (mimeType.startsWith("image/")) {
-    return <ImageIcon className="h-4 w-4 text-teal-700 shrink-0" aria-hidden="true" />;
+    return (
+      <ImageIcon
+        className="h-4 w-4 shrink-0 text-[#047857]"
+        aria-hidden="true"
+      />
+    );
   }
   if (mimeType.startsWith("audio/")) {
-    return <Volume2 className="h-4 w-4 text-teal-700 shrink-0" aria-hidden="true" />;
+    return (
+      <Volume2
+        className="h-4 w-4 shrink-0 text-[#047857]"
+        aria-hidden="true"
+      />
+    );
   }
-  return <FileText className="h-4 w-4 text-teal-700 shrink-0" aria-hidden="true" />;
+  return (
+    <FileText
+      className="h-4 w-4 shrink-0 text-[#047857]"
+      aria-hidden="true"
+    />
+  );
 }
 
 export function TriageInputPanel({
@@ -293,26 +308,26 @@ export function TriageInputPanel({
   return (
     <section
       aria-labelledby="intake-heading"
-      className="rounded-xl border border-slate-200/90 bg-white/95 p-5 shadow-sm sm:p-6"
+      className="rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] p-6 sm:p-7"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/80 pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D6D1C7] pb-5">
         <div>
           <h2
             id="intake-heading"
-            className="text-lg font-semibold tracking-tight text-slate-900"
+            className="font-display text-2xl font-medium tracking-[-0.02em] text-[#18181B]"
           >
             Clinical Intake &amp; Multimodal Evidence
           </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Paste messy triage notes, dictate symptoms, or attach prescription
-            photos, audio, or discharge PDFs.
+          <p className="mt-1.5 text-sm leading-relaxed text-[#52525B]">
+            Paste unstructured triage notes, dictate symptoms, or attach
+            prescription photos, audio, or discharge PDFs.
           </p>
         </div>
         <button
           type="button"
           onClick={onReset}
           disabled={isSubmitting}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:border-[#18181B]/40 hover:bg-[#EBE6DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           Clear Form
@@ -320,12 +335,12 @@ export function TriageInputPanel({
       </div>
 
       {/* Realistic Demo Scenarios */}
-      <div className="mt-4">
-        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-700">
-          <Sparkles className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
+      <div className="mt-5">
+        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-[#52525B]">
+          <Sparkles className="h-3.5 w-3.5 text-[#047857]" aria-hidden="true" />
           <span>Demo Clinical Scenarios</span>
         </h3>
-        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           {DEMO_SCENARIOS.map((scenario) => (
             <button
               key={scenario.id}
@@ -341,12 +356,12 @@ export function TriageInputPanel({
                 }
               }}
               disabled={isSubmitting}
-              className="group flex flex-col items-start rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-left transition-colors hover:border-teal-700/50 hover:bg-teal-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className="group flex flex-col items-start rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/85 px-3.5 py-2.5 text-left transition-colors hover:border-[#047857] hover:bg-[#ECFDF5]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <span className="text-xs font-semibold text-slate-900 group-hover:text-teal-900">
+              <span className="text-xs font-semibold leading-snug text-[#18181B] group-hover:text-[#065F46]">
                 {scenario.title}
               </span>
-              <span className="mt-0.5 text-[11px] text-slate-600">
+              <span className="mt-1 text-[11px] leading-snug text-[#52525B]">
                 {scenario.summary}
               </span>
             </button>
@@ -355,7 +370,7 @@ export function TriageInputPanel({
       </div>
 
       <form
-        className="mt-5 space-y-5"
+        className="mt-6 space-y-5"
         onSubmit={(event) => {
           event.preventDefault();
           if (canSubmit) {
@@ -369,7 +384,7 @@ export function TriageInputPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label
               htmlFor={narrativeId}
-              className="text-sm font-medium text-slate-900"
+              className="text-sm font-semibold text-[#18181B]"
             >
               Patient Narrative &amp; Clinical Notes
             </label>
@@ -378,16 +393,16 @@ export function TriageInputPanel({
               onClick={handleToggleVoiceInput}
               aria-pressed={isListening}
               disabled={isSubmitting}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50 ${
                 isListening
-                  ? "border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100"
-                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                  ? "border-[#B91C1C]/50 bg-[#FEF2F2] text-[#7F1D1D] hover:bg-[#FEE2E2]"
+                  : "border-[#D6D1C7] bg-[#F6F4EF] text-[#18181B] hover:border-[#18181B]/40 hover:bg-[#EBE6DC]"
               }`}
             >
               {isListening ? (
                 <>
                   <span
-                    className="h-2 w-2 rounded-full bg-rose-600 motion-safe:animate-pulse"
+                    className="h-2 w-2 rounded-full bg-[#B91C1C] motion-safe:animate-pulse"
                     aria-hidden="true"
                   />
                   <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
@@ -395,7 +410,10 @@ export function TriageInputPanel({
                 </>
               ) : (
                 <>
-                  <Mic className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
+                  <Mic
+                    className="h-3.5 w-3.5 text-[#047857]"
+                    aria-hidden="true"
+                  />
                   Voice Input
                 </>
               )}
@@ -413,18 +431,18 @@ export function TriageInputPanel({
             placeholder="Describe chief complaint, onset, vitals, medications, or paste unstructured clinical text…"
             autoComplete="off"
             required
-            className="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-500 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/30"
+            className="mt-2 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/70 px-3.5 py-2.5 text-sm leading-relaxed text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#047857] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857]/25"
           />
 
           <div
             id={narrativeHintId}
-            className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"
+            className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#52525B]"
           >
             <span>
               Minimum {MIN_RAW_INPUT_LENGTH} characters required before
               analysis.
             </span>
-            <span className="font-mono tabular-nums text-slate-700">
+            <span className="font-mono tabular-nums text-[#18181B]">
               {rawInput.length} / {MAX_RAW_INPUT_LENGTH}
             </span>
           </div>
@@ -433,7 +451,7 @@ export function TriageInputPanel({
             <p
               role="status"
               aria-live="polite"
-              className="mt-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+              className="mt-2 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-3 py-2 text-xs text-[#18181B]"
             >
               {speechStatus ??
                 "Browser speech recognition is unavailable in this browser. Type notes or attach an audio clip below."}
@@ -446,11 +464,11 @@ export function TriageInputPanel({
           <div className="flex items-center justify-between">
             <label
               htmlFor={fileInputId}
-              className="text-sm font-medium text-slate-900"
+              className="text-sm font-semibold text-[#18181B]"
             >
               Clinical Attachments (Optional, max {MAX_ATTACHMENTS})
             </label>
-            <span className="font-mono text-xs tabular-nums text-slate-600">
+            <span className="font-mono text-xs tabular-nums text-[#52525B]">
               {attachments.length} / {MAX_ATTACHMENTS} files
             </span>
           </div>
@@ -470,10 +488,10 @@ export function TriageInputPanel({
                 void onAddAttachments(event.dataTransfer.files);
               }
             }}
-            className={`mt-2 flex flex-col items-center justify-center rounded-lg border border-dashed px-4 py-4 text-center transition-colors ${
+            className={`mt-2 flex flex-col items-center justify-center rounded-md border border-dashed px-4 py-5 text-center transition-colors ${
               isDragging
-                ? "border-teal-700 bg-teal-50/70"
-                : "border-slate-300 bg-slate-50/60"
+                ? "border-[#047857] bg-[#ECFDF5]"
+                : "border-[#D6D1C7] bg-[#F6F4EF]/75"
             }`}
           >
             <input
@@ -494,10 +512,10 @@ export function TriageInputPanel({
             />
 
             <Paperclip
-              className="h-5 w-5 text-slate-600"
+              className="h-5 w-5 text-[#047857]"
               aria-hidden="true"
             />
-            <p className="mt-1.5 text-xs text-slate-700">
+            <p className="mt-2 text-xs leading-relaxed text-[#52525B]">
               Drag and drop prescription photos, audio clips, or discharge PDFs
               (JPEG, PNG, WebP, WebM, MP3, PDF — max 4&nbsp;MB).
             </p>
@@ -509,7 +527,7 @@ export function TriageInputPanel({
                 isProcessingFiles ||
                 attachments.length >= MAX_ATTACHMENTS
               }
-              className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-xs transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-[#D6D1C7] bg-[#FDFCF9] px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:border-[#18181B]/45 hover:bg-[#EBE6DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isProcessingFiles ? (
                 <>
@@ -528,10 +546,10 @@ export function TriageInputPanel({
           {attachmentError && (
             <div
               role="alert"
-              className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
+              className="mt-2 flex items-start gap-2 rounded-md border border-[#B91C1C]/40 bg-[#FEF2F2] px-3 py-2 text-xs text-[#7F1D1D]"
             >
               <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0"
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#B91C1C]"
                 aria-hidden="true"
               />
               <span>{attachmentError}</span>
@@ -546,13 +564,13 @@ export function TriageInputPanel({
               {attachments.map((file) => (
                 <li
                   key={file.id}
-                  className="inline-flex max-w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800"
+                  className="inline-flex max-w-full items-center gap-2 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-2.5 py-1.5 text-xs text-[#18181B]"
                 >
                   <AttachmentIcon mimeType={file.mimeType} />
                   <span className="max-w-[180px] truncate font-medium">
                     {file.fileName ?? file.mimeType}
                   </span>
-                  <span className="font-mono text-[11px] tabular-nums text-slate-600">
+                  <span className="font-mono text-[11px] tabular-nums text-[#52525B]">
                     {formatByteSize(file.sizeBytes)}
                   </span>
                   <button
@@ -560,7 +578,7 @@ export function TriageInputPanel({
                     onClick={() => onRemoveAttachment(file.id)}
                     aria-label={`Remove ${file.fileName ?? "attachment"}`}
                     disabled={isSubmitting}
-                    className="rounded p-0.5 text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+                    className="rounded p-0.5 text-[#52525B] transition-colors hover:bg-[#D6D1C7]/60 hover:text-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857]"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -571,27 +589,30 @@ export function TriageInputPanel({
         </div>
 
         {/* Collapsible Patient Context */}
-        <div className="rounded-lg border border-slate-200 bg-slate-50/50">
+        <div className="rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/65">
           <button
             type="button"
             onClick={() => setShowPatientContext((prev) => !prev)}
             aria-expanded={showPatientContext}
             aria-controls={contextPanelId}
-            className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-sm font-medium text-slate-900 transition-colors hover:bg-slate-100/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-700"
+            className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-sm font-medium text-[#18181B] transition-colors hover:bg-[#EBE6DC]/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#047857]"
           >
             <span className="flex items-center gap-2">
               <span>Patient Context (Optional)</span>
               {hasContextValues && (
-                <span className="rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800">
+                <span className="rounded border border-[#047857]/35 bg-[#ECFDF5] px-2 py-0.5 font-mono text-[11px] font-medium text-[#047857]">
                   Provided
                 </span>
               )}
             </span>
             {showPatientContext ? (
-              <ChevronUp className="h-4 w-4 text-slate-600" aria-hidden="true" />
+              <ChevronUp
+                className="h-4 w-4 text-[#52525B]"
+                aria-hidden="true"
+              />
             ) : (
               <ChevronDown
-                className="h-4 w-4 text-slate-600"
+                className="h-4 w-4 text-[#52525B]"
                 aria-hidden="true"
               />
             )}
@@ -600,12 +621,12 @@ export function TriageInputPanel({
           {showPatientContext && (
             <div
               id={contextPanelId}
-              className="grid grid-cols-1 gap-3.5 border-t border-slate-200 p-3.5 sm:grid-cols-3"
+              className="grid grid-cols-1 gap-3.5 border-t border-[#D6D1C7] bg-[#FDFCF9] p-3.5 sm:grid-cols-3"
             >
               <div>
                 <label
                   htmlFor={ageId}
-                  className="block text-xs font-medium text-slate-800"
+                  className="block text-xs font-medium text-[#18181B]"
                 >
                   Age (years)
                 </label>
@@ -620,14 +641,14 @@ export function TriageInputPanel({
                   onChange={(event) => onAgeInputChange(event.target.value)}
                   placeholder="e.g. 58…"
                   autoComplete="off"
-                  className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm tabular-nums text-slate-900 placeholder:text-slate-500 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/30"
+                  className="mt-1 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/70 px-2.5 py-1.5 text-sm tabular-nums text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#047857] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857]/25"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor={allergiesId}
-                  className="block text-xs font-medium text-slate-800"
+                  className="block text-xs font-medium text-[#18181B]"
                 >
                   Known Allergies
                 </label>
@@ -641,14 +662,14 @@ export function TriageInputPanel({
                   }
                   placeholder="Comma-separated (e.g. Penicillin, Sulfa)…"
                   autoComplete="off"
-                  className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/30"
+                  className="mt-1 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/70 px-2.5 py-1.5 text-sm text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#047857] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857]/25"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor={medicationsId}
-                  className="block text-xs font-medium text-slate-800"
+                  className="block text-xs font-medium text-[#18181B]"
                 >
                   Current Medications
                 </label>
@@ -662,7 +683,7 @@ export function TriageInputPanel({
                   }
                   placeholder="Comma-separated (e.g. Metformin)…"
                   autoComplete="off"
-                  className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/30"
+                  className="mt-1 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/70 px-2.5 py-1.5 text-sm text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#047857] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857]/25"
                 />
               </div>
             </div>
@@ -670,12 +691,12 @@ export function TriageInputPanel({
         </div>
 
         {/* Submit & Cancel Actions */}
-        <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#D6D1C7] pt-4">
           {isSubmitting && (
             <button
               type="button"
               onClick={onCancel}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-4 py-2.5 text-sm font-medium text-[#18181B] transition-colors hover:bg-[#EBE6DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9]"
             >
               Cancel Analysis
             </button>
@@ -683,7 +704,7 @@ export function TriageInputPanel({
           <button
             type="submit"
             disabled={!canSubmit}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-teal-800 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-teal-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-800 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-700"
+            className="inline-flex items-center justify-center gap-2 rounded-md bg-[#047857] px-5 py-2.5 text-sm font-semibold text-[#FDFCF9] transition-colors hover:bg-[#065F46] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:border disabled:border-[#D6D1C7] disabled:bg-[#EAE6DC] disabled:text-[#52525B]"
           >
             {isSubmitting ? (
               <>

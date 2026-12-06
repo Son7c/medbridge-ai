@@ -1,56 +1,65 @@
-import { HeartPulse, PhoneCall, ShieldCheck } from "lucide-react";
+import { Activity, HeartPulse, PhoneCall } from "lucide-react";
 import { TriageWorkspace } from "@/components/TriageWorkspace";
 
 export default function HomePage() {
   return (
     <div className="relative flex min-h-screen flex-col">
-      {/* Subtle SVG noise grain overlay for calm clinical-editorial surface depth */}
+      {/* Tactile fractalNoise clinical paper grain overlay */}
       <svg
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 h-full w-full opacity-[0.035] print:hidden"
+        className="pointer-events-none fixed inset-0 z-50 h-full w-full opacity-[0.14] mix-blend-multiply print:hidden"
       >
-        <filter id="medbridge-surface-grain">
+        <filter id="medbridge-paper-grain">
           <feTurbulence
             type="fractalNoise"
-            baseFrequency="0.8"
-            numOctaves="3"
+            baseFrequency="0.75"
+            numOctaves="4"
             stitchTiles="stitch"
           />
+          <feColorMatrix type="saturate" values="0" />
         </filter>
         <rect
           width="100%"
           height="100%"
-          filter="url(#medbridge-surface-grain)"
+          filter="url(#medbridge-paper-grain)"
         />
       </svg>
 
-      <header className="relative z-10 border-b border-slate-200/90 bg-white/95 print:border-slate-300 print:bg-white">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-teal-800/20 bg-teal-800 text-white shadow-xs">
-              <HeartPulse className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+      <header className="relative z-10 border-b border-[#D6D1C7] bg-[#FDFCF9]/90 print:bg-white">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#D6D1C7] bg-[#F6F4EF] text-[#047857]">
+                <HeartPulse className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h1 className="font-display text-2xl font-medium tracking-[-0.025em] text-[#18181B] sm:text-[1.75rem]">
                 MedBridge AI
               </h1>
-              <p className="text-xs text-slate-600">
-                Clinical Triage Structuring &amp; Deterministic Safety
-                Verification
-              </p>
             </div>
+            <span className="border-l border-[#D6D1C7] pl-3.5 text-xs font-medium text-[#52525B]">
+              Healthcare &amp; Emergency Response
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 print:hidden">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-800">
-              <ShieldCheck
-                className="h-3.5 w-3.5 text-teal-800"
+          <div className="flex flex-wrap items-center gap-3 print:hidden">
+            <div className="inline-flex items-center gap-2 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-3 py-1.5 text-xs font-medium text-[#18181B]">
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-[#047857]"
                 aria-hidden="true"
               />
-              Non-Diagnostic Decision Support
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-rose-50 px-3 py-1 font-mono text-xs font-semibold text-rose-900">
-              <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
+              <Activity
+                className="h-3.5 w-3.5 text-[#047857]"
+                aria-hidden="true"
+              />
+              <span>
+                Gemini Multimodal + Deterministic Verification Engine
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-[#B91C1C]/35 bg-[#FEF2F2] px-3 py-1.5 font-mono text-xs font-medium text-[#991B1B]">
+              <PhoneCall
+                className="h-3.5 w-3.5 text-[#B91C1C]"
+                aria-hidden="true"
+              />
               Emergency: 108 / 112
             </span>
           </div>
@@ -60,18 +69,18 @@ export default function HomePage() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 py-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/40 sm:px-6 lg:px-8 lg:py-8"
+        className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-5 py-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] sm:px-8 lg:py-10"
       >
         <TriageWorkspace />
       </main>
 
-      <footer className="relative z-10 border-t border-slate-200/90 bg-white/80 py-4 text-xs text-slate-600 print:border-slate-300 print:bg-white">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+      <footer className="relative z-10 border-t border-[#D6D1C7] bg-[#FDFCF9]/85 py-4 text-xs text-[#52525B] print:bg-white">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2 px-5 sm:px-8">
           <p>
-            MedBridge AI structures multimodal intake for clinician and
-            dispatcher handoff. Always verify critical findings clinically.
+            Non-diagnostic clinical structuring and decision support. Always
+            verify critical findings with licensed emergency clinicians.
           </p>
-          <p className="font-mono text-[11px] text-slate-700">
+          <p className="font-mono text-[11px] font-medium text-[#18181B]">
             Emergency Medical Services: 108 / 112
           </p>
         </div>

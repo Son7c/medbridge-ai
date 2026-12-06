@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, ShieldCheck, Stethoscope } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  Cpu,
+  FileInput,
+  ShieldCheck,
+  Stethoscope,
+} from "lucide-react";
 import {
   type DemoScenario,
   TriageInputPanel,
@@ -315,7 +322,7 @@ export function TriageWorkspace() {
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+    <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start">
       <div className="lg:col-span-5 print:hidden">
         <TriageInputPanel
           rawInput={rawInput}
@@ -344,15 +351,17 @@ export function TriageWorkspace() {
           <div
             role="alert"
             aria-live="assertive"
-            className="flex items-start gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3.5 text-sm text-rose-950 shadow-xs"
+            className="flex items-start gap-3 rounded-lg border border-[#B91C1C]/45 bg-[#FEF2F2] px-4 py-3.5 text-sm text-[#7F1D1D]"
           >
             <AlertCircle
-              className="mt-0.5 h-5 w-5 shrink-0 text-rose-800"
+              className="mt-0.5 h-5 w-5 shrink-0 text-[#B91C1C]"
               aria-hidden="true"
             />
             <div>
-              <p className="font-semibold">Triage Request Notice</p>
-              <p className="mt-0.5 text-rose-900">{errorMessage}</p>
+              <p className="font-semibold text-[#7F1D1D]">
+                Triage Request Notice
+              </p>
+              <p className="mt-0.5 text-[#991B1B]">{errorMessage}</p>
             </div>
           </div>
         )}
@@ -362,21 +371,21 @@ export function TriageWorkspace() {
             role="status"
             aria-live="polite"
             aria-label="Analyzing clinical case"
-            className="space-y-4 rounded-xl border border-slate-200 bg-white/95 p-6 shadow-sm"
+            className="space-y-4 rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] p-6 sm:p-7"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-[#18181B]">
                 Extracting clinical structure and running deterministic safety
                 checks…
               </span>
-              <span className="font-mono text-xs text-slate-600">
+              <span className="rounded border border-[#047857]/35 bg-[#ECFDF5] px-2 py-0.5 font-mono text-xs font-medium text-[#047857]">
                 ESI + SBAR
               </span>
             </div>
             <div className="space-y-3 motion-safe:animate-pulse">
-              <div className="h-20 rounded-lg bg-slate-200/80" />
-              <div className="h-28 rounded-lg bg-slate-100" />
-              <div className="h-24 rounded-lg bg-slate-100" />
+              <div className="h-24 rounded-md border border-[#D6D1C7] bg-[#F1EEE7]" />
+              <div className="h-32 rounded-md border border-[#D6D1C7] bg-[#F1EEE7]" />
+              <div className="h-24 rounded-md border border-[#D6D1C7] bg-[#F1EEE7]" />
             </div>
           </div>
         )}
@@ -388,60 +397,91 @@ export function TriageWorkspace() {
         {!isSubmitting && !result && (
           <section
             aria-labelledby="ready-heading"
-            className="rounded-xl border border-slate-200/90 bg-white/95 p-6 shadow-sm"
+            className="rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] p-6 sm:p-7"
           >
-            <div className="flex items-start gap-3">
-              <div className="rounded-lg border border-teal-200 bg-teal-50 p-2.5 text-teal-800">
+            <div className="flex items-start gap-3.5 border-b border-[#D6D1C7] pb-5">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#D6D1C7] bg-[#F6F4EF] text-[#047857]">
                 <Stethoscope className="h-5 w-5" aria-hidden="true" />
-              </div>
+              </span>
               <div>
                 <h2
                   id="ready-heading"
-                  className="text-lg font-semibold text-slate-900"
+                  className="font-display text-2xl font-medium tracking-[-0.02em] text-[#18181B]"
                 >
-                  Awaiting Clinical Input
+                  Clinical Verification Pipeline Ready
                 </h2>
-                <p className="mt-1 text-sm leading-relaxed text-slate-600">
-                  Select one of the demo scenarios or enter messy clinical
+                <p className="mt-1.5 text-sm leading-relaxed text-[#52525B]">
+                  Select a demo clinical scenario or enter unstructured patient
                   notes, voice dictation, or prescription attachments on the left
                   to generate a verified triage brief.
                 </p>
               </div>
             </div>
 
-            <div className="mt-5 grid grid-cols-1 gap-3 border-t border-slate-200/80 pt-5 sm:grid-cols-3">
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-800">
-                  1. ESI Acuity (1–5)
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Structured Emergency Severity Index scoring with prioritized
-                  first-aid steps.
-                </p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
-                <h3 className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-slate-800">
-                  <ShieldCheck
-                    className="h-3.5 w-3.5 text-teal-800"
-                    aria-hidden="true"
-                  />
-                  2. Deterministic Guardrails
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Rule-based red-flag escalation to ESI 1 and drug-class allergy
-                  cross-checking.
-                </p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-800">
-                  3. Dispatch &amp; SBAR
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Ready-to-read 108/112 emergency script and printable hospital
-                  handoff JSON.
-                </p>
-              </div>
-            </div>
+            {/* 3-Stage Pipeline Visual Empty State */}
+            <ol
+              aria-label="MedBridge AI verification pipeline stages"
+              className="mt-6 grid grid-cols-1 gap-3.5 sm:grid-cols-3"
+            >
+              <li className="flex flex-col justify-between rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/80 p-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#D6D1C7] bg-[#FDFCF9] text-[#047857]">
+                      <FileInput className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <ArrowRight
+                      className="hidden h-4 w-4 text-[#52525B] sm:block"
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <h3 className="mt-3 text-sm font-semibold text-[#18181B]">
+                    1. Messy Input Ingestion
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+                    Voice dictation, prescription photos (client-compressed to
+                    1280px), audio, PDFs, and unstructured symptom notes.
+                  </p>
+                </div>
+              </li>
+
+              <li className="flex flex-col justify-between rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/80 p-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#D6D1C7] bg-[#FDFCF9] text-[#047857]">
+                      <Cpu className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <ArrowRight
+                      className="hidden h-4 w-4 text-[#52525B] sm:block"
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <h3 className="mt-3 text-sm font-semibold text-[#18181B]">
+                    2. Gemini Clinical Extraction
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+                    Strict Zod JSON schema extraction of ESI Level 1–5,
+                    first-aid steps, 108/112 dispatch script, and SBAR brief.
+                  </p>
+                </div>
+              </li>
+
+              <li className="flex flex-col justify-between rounded-md border border-[#047857]/35 bg-[#ECFDF5]/60 p-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#047857]/35 bg-[#FDFCF9] text-[#047857]">
+                      <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                  </div>
+                  <h3 className="mt-3 text-sm font-semibold text-[#18181B]">
+                    3. Deterministic Safety Verification
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+                    Rule-based red-flag ESI Level 1 escalation, drug-class
+                    allergy cross-checks, and low-confidence review flags.
+                  </p>
+                </div>
+              </li>
+            </ol>
           </section>
         )}
       </div>

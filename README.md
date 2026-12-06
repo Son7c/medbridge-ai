@@ -2,7 +2,7 @@
 
 **Chosen Vertical:** Healthcare & Emergency Response (Hack2skill PromptWars)
 
-MedBridge AI is a safety-hardened clinical intake and emergency triage application built with Next.js 16, React 19, TypeScript, Zod, and the Gemini 4 Hydrogen multimodal model (`@google/genai`). It serves as a universal bridge between messy, unstructured real-world human inputs—live voice dictation, photographs of handwritten prescriptions or pill bottles, audio recordings, discharge PDFs, and chaotic symptom narratives—and structured, deterministically verified, life-saving clinical actions.
+MedBridge AI is a safety-hardened clinical intake and emergency triage application built with Next.js 16, React 19, TypeScript, Zod, and the Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) multimodal model (`@google/genai`). It serves as a universal bridge between messy, unstructured real-world human inputs—live voice dictation, photographs of handwritten prescriptions or pill bottles, audio recordings, discharge PDFs, and chaotic symptom narratives—and structured, deterministically verified, life-saving clinical actions.
 
 ---
 
@@ -11,7 +11,7 @@ MedBridge AI is a safety-hardened clinical intake and emergency triage applicati
 In pre-hospital emergencies, rural triage desks, and stressed family handoffs, critical clinical context rarely arrives in clean forms. Caregivers paste fragmented notes, speak into a microphone under stress, or snap photos of crumpled prescription strips. Raw generative AI alone is insufficient for clinical safety because probabilistic models can under-triage subtle life-threatening presentations or overlook cross-reactive drug-class allergies.
 
 MedBridge AI solves this with a two-stage pipeline:
-1. **Multimodal Clinical Structuring (AI):** Gemini 4 Hydrogen extracts symptoms, medications, allergies, vital red flags, Emergency Severity Index (ESI 1–5) scoring, first-aid steps, a 108/112 emergency dispatch script, and an SBAR hospital handoff summary under strict JSON Schema enforcement.
+1. **Multimodal Clinical Structuring (AI):** Gemini 3.5 Flash-Lite extracts symptoms, medications, allergies, vital red flags, Emergency Severity Index (ESI 1–5) scoring, first-aid steps, a 108/112 emergency dispatch script, and an SBAR hospital handoff summary under strict JSON Schema enforcement.
 2. **Deterministic Clinical Verification Engine (Code):** A pure, auditable TypeScript verification layer inspects every AI extraction against deterministic drug-class allergy mappings, life-threatening red-flag rules, and confidence thresholds before any result reaches the user.
 
 ---
@@ -28,7 +28,7 @@ flowchart TD
     D --> E["Zod TriageRequestSchema Validation (MIME Allowlist + 4 MB Cap)"]
     E --> F{"SHA-256 Bounded TTL Cache (50 entries, 5 min)"}
     F -- "HIT" --> J["VerifiedTriageResponse (X-Cache: HIT)"]
-    F -- "MISS" --> G["Gemini 4 Hydrogen Structured Multimodal Extraction (60s AbortController)"]
+    F -- "MISS" --> G["Gemini 3.5 Flash-Lite Structured Multimodal Extraction (60s AbortController)"]
     G --> H["Deterministic Clinical Verification Engine"]
     H --> H1["Drug-Class Allergy Cross-Check"]
     H --> H2["Critical Red-Flag ESI Level 1 Override"]
@@ -92,7 +92,7 @@ Generative models must never act as the sole safety authority in healthcare work
 ### Accessibility
 - **WCAG 2.1 AA Compliance:** Semantic `<header>`, `<main id="main-content">`, `<section>`, and `<footer>` landmarks, a visible-on-focus `Skip to main content` link, and explicit `<label>` or `aria-label` attributes on every control.
 - **Live Announcements & Keyboard Support:** `aria-live="assertive"` (`role="alert"`) for ESI Level 1–2 alerts and error banners, `aria-live="polite"` for loading/voice/copy states, `:focus-visible` focus rings on all interactive elements, and zero clickable `<div>` or `<span>` elements.
-- **Calm Clinical-Editorial Surface:** Fine SVG grain texture layered over a subtle radial-mesh canvas with high-contrast card surfaces, `Plus Jakarta Sans` UI typography, `JetBrains Mono` (`tabular-nums`) clinical data, and crisp `lucide-react` icons only (zero emojis).
+- **Editorial-Clinical Paper Surface:** Tactile `feTurbulence` grain (`mix-blend-mode: multiply`, `opacity: 0.14`) layered over a warm alabaster (`#F6F4EF`) multi-stop radial canvas with crisp `#FDFCF9` surfaces, `1px` `#D6D1C7` hairlines, `Newsreader` display headings, `Plus Jakarta Sans` UI copy, `IBM Plex Mono` (`tabular-nums`) clinical data, and `lucide-react` icons only (zero emojis).
 
 ---
 
@@ -119,11 +119,11 @@ npm install
 cp .env.example .env.local
 ```
 
-Edit `.env.local` and set your server-side API key:
+Edit `.env.local` and set your server-side API key and model:
 
 ```env
 GEMINI_API_KEY=your_actual_gemini_api_key
-GEMINI_MODEL=gemini-4-hydrogen
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 ### Verification Commands

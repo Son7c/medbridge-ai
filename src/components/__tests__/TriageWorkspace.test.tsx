@@ -69,6 +69,15 @@ describe("TriageWorkspace", () => {
     expect(
       screen.getByRole("heading", { name: /clinical intake/i })
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/1\. Messy Input Ingestion/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/2\. Gemini Clinical Extraction/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/3\. Deterministic Safety Verification/i)
+    ).toBeInTheDocument();
     expect(container.textContent ?? "").not.toMatch(/\p{Extended_Pictographic}/u);
 
     const results = await axe(container);

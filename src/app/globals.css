@@ -1,15 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f4f7f9;
-  --foreground: #0f172a;
+  --background: #f6f4ef;
+  --surface: #fdfcf9;
+  --surface-muted: #f1eee7;
+  --hairline: #d6d1c7;
+  --foreground: #18181b;
+  --foreground-muted: #52525b;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --font-display: var(--font-newsreader), Georgia, "Times New Roman", serif;
   --font-sans: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 html {
@@ -27,17 +32,18 @@ body {
   min-height: 100%;
   background-color: var(--background);
   background-image:
-    radial-gradient(at 12% 8%, rgba(15, 118, 110, 0.08) 0px, transparent 50%),
-    radial-gradient(at 88% 12%, rgba(30, 64, 175, 0.06) 0px, transparent 48%),
-    radial-gradient(at 50% 92%, rgba(14, 116, 144, 0.06) 0px, transparent 55%);
+    radial-gradient(ellipse 75% 58% at 10% 8%, #ebe6dc 0%, transparent 62%),
+    radial-gradient(ellipse 70% 55% at 88% 10%, #e3eae6 0%, transparent 60%),
+    radial-gradient(ellipse 80% 62% at 50% 94%, #e6ebf0 0%, transparent 66%);
+  background-attachment: fixed;
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background-color: #ccfbf1;
-  color: #0f172a;
+  background-color: #d1fae5;
+  color: #18181b;
 }
 
 h1,
@@ -48,30 +54,36 @@ h4 {
   text-wrap: balance;
 }
 
+.font-display {
+  font-family: var(--font-display);
+}
+
 .skip-link {
   position: fixed;
   top: -100%;
   left: 1rem;
-  z-index: 50;
-  border-radius: 0.5rem;
-  background-color: #0f172a;
-  color: #ffffff;
+  z-index: 60;
+  border-radius: 0.375rem;
+  border: 1px solid #18181b;
+  background-color: #fdfcf9;
+  color: #18181b;
   padding: 0.625rem 1rem;
   font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+  box-shadow: 0 2px 8px rgba(24, 24, 27, 0.14);
 }
 
 .skip-link:focus,
 .skip-link:focus-visible {
   top: 1rem;
-  outline: 2px solid #0f766e;
+  outline: 2px solid #047857;
   outline-offset: 2px;
 }
 
 @media print {
   body {
     background: #ffffff !important;
+    color: #18181b !important;
   }
 }
