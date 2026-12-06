@@ -1,0 +1,133 @@
+import { NextRequest, NextResponse } from "next/server";
+import { verifyClinicalTriage } from "@/engine/verificationEngine";
+import { getCachedTriage, setCachedTriage } from "@/lib/cache";
+import { checkRateLimit } from "@/lib/rateLimiter";
+import {
+  TriageRequestSchema,
+  VerifiedTriageResponseSchema,
+} from "@/schemas/triage";
+import {
+  analyzeClinicalTriage,
+  GeminiServiceError,
+} from "@/services/geminiService";
+
+function extractClientIp(request: NextRequest): string {
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  if (forwardedFor) {
+    const firstHop = forwardedFor.split(",")[0]?.trim();
+    if (firstHop) {
+      return firstHop;
+    }
+  }
+
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  return realIp || "anonymous";
+}
+
+/**
+ * Processes multimodal clinical triage requests through rate limiting, schema validation,
+ * bounded response caching, Gemini structured extraction, and deterministic verification.
+ */
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const clientIp = extractClientIp(request);
+  const rateLimit = checkRateLimit(clientIp);
+
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message:
+            "Too many triage requests. Please wait before trying again.",
+        },
+      },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rateLimit.retryAfterSeconds),
+          "X-RateLimit-Remaining": "0",
+        },
+      }
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 }
+    );
+  }
+
+  const parsedRequest = TriageRequestSchema.safeParse(rawBody);
+  if (!parsedRequest.success) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Invalid triage request payload.",
+          details: parsedRequest.error.flatten(),
+        },
+      },
+      { status: 400 }
+    );
+  }
+
+  const validatedRequest = parsedRequest.data;
+  const cachedResponse = getCachedTriage(validatedRequest);
+  if (cachedResponse) {
+    return NextResponse.json(cachedResponse, {
+      status: 200,
+      headers: {
+        "X-Cache": "HIT",
+        "X-RateLimit-Remaining": String(rateLimit.remaining),
+      },
+    });
+  }
+
+  try {
+    const extraction = await analyzeClinicalTriage(validatedRequest);
+    const verified = verifyClinicalTriage(extraction, validatedRequest);
+    const validatedResponse = VerifiedTriageResponseSchema.parse(verified);
+
+    setCachedTriage(validatedRequest, validatedResponse);
+
+    return NextResponse.json(validatedResponse, {
+      status: 200,
+      headers: {
+        "X-Cache": "MISS",
+        "X-RateLimit-Remaining": String(rateLimit.remaining),
+      },
+    });
+  } catch (error) {
+    if (error instanceof GeminiServiceError) {
+      return NextResponse.json(
+        {
+          error: {
+            code: error.code,
+            message: error.message,
+          },
+        },
+        { status: error.statusCode }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        error: {
+          code: "INTERNAL_ERROR",
+          message:
+            "An unexpected error occurred while processing the triage request.",
+        },
+      },
+      { status: 500 }
+    );
+  }
+}
