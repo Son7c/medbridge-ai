@@ -1,36 +1,151 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MedBridge AI
 
-## Getting Started
+**Chosen Vertical:** Healthcare & Emergency Response (Hack2skill PromptWars)
 
-First, run the development server:
+MedBridge AI is a safety-hardened clinical intake and emergency triage application built with Next.js 16, React 19, TypeScript, Zod, and the Gemini 4 Hydrogen multimodal model (`@google/genai`). It serves as a universal bridge between messy, unstructured real-world human inputs—live voice dictation, photographs of handwritten prescriptions or pill bottles, audio recordings, discharge PDFs, and chaotic symptom narratives—and structured, deterministically verified, life-saving clinical actions.
+
+---
+
+## 1. Project Overview & Problem Statement
+
+In pre-hospital emergencies, rural triage desks, and stressed family handoffs, critical clinical context rarely arrives in clean forms. Caregivers paste fragmented notes, speak into a microphone under stress, or snap photos of crumpled prescription strips. Raw generative AI alone is insufficient for clinical safety because probabilistic models can under-triage subtle life-threatening presentations or overlook cross-reactive drug-class allergies.
+
+MedBridge AI solves this with a two-stage pipeline:
+1. **Multimodal Clinical Structuring (AI):** Gemini 4 Hydrogen extracts symptoms, medications, allergies, vital red flags, Emergency Severity Index (ESI 1–5) scoring, first-aid steps, a 108/112 emergency dispatch script, and an SBAR hospital handoff summary under strict JSON Schema enforcement.
+2. **Deterministic Clinical Verification Engine (Code):** A pure, auditable TypeScript verification layer inspects every AI extraction against deterministic drug-class allergy mappings, life-threatening red-flag rules, and confidence thresholds before any result reaches the user.
+
+---
+
+## 2. Approach, Architecture & Logic
+
+### End-to-End Pipeline
+
+```mermaid
+flowchart TD
+    A["Unstructured Multimodal Input (Voice / Image / Audio / PDF / Text)"] --> B["Client Image Compression (Canvas <= 1280px, quality <= 0.8)"]
+    B --> C["POST /api/triage"]
+    C --> D["Sliding-Window Rate Limiter (15 req / 60s per IP)"]
+    D --> E["Zod TriageRequestSchema Validation (MIME Allowlist + 4 MB Cap)"]
+    E --> F{"SHA-256 Bounded TTL Cache (50 entries, 5 min)"}
+    F -- "HIT" --> J["VerifiedTriageResponse (X-Cache: HIT)"]
+    F -- "MISS" --> G["Gemini 4 Hydrogen Structured Multimodal Extraction (20s AbortController)"]
+    G --> H["Deterministic Clinical Verification Engine"]
+    H --> H1["Drug-Class Allergy Cross-Check"]
+    H --> H2["Critical Red-Flag ESI Level 1 Override"]
+    H --> H3["Low-Confidence Guardrail (< 0.65)"]
+    H1 --> I["VerifiedTriageResponseSchema Validation + 108/112 Disclaimer"]
+    H2 --> I
+    H3 --> I
+    I --> K["Cache Result & Return (X-Cache: MISS)"]
+    K --> L["Actionable Dashboard (ESI Banner, First-Aid Steps, 108/112 Script, SBAR & JSON)"]
+    J --> L
+```
+
+### Why the Deterministic Verification Engine Exists
+
+Generative models must never act as the sole safety authority in healthcare workflows. The deterministic engine (`src/engine/verificationEngine.ts`) enforces invariant clinical guardrails between Gemini and the UI:
+
+- **Critical Red-Flag Override (`CRITICAL_OVERRIDE`):** Scans `rawInput`, `symptoms`, and `vitalRedFlags` for life-threatening patterns including acute coronary syndrome (chest pain with sweating/radiating pain or pulselessness), stroke FAST signs (facial droop, focal weakness, slurred speech), unresponsiveness, severe/uncontrolled hemorrhage, anaphylaxis/throat swelling, and severe respiratory distress or `SpO2 < 90%`. If any pattern is detected and the model returned `esiLevel > 1`, the engine deterministically overrides `esiLevel` to `1`, sets `verification.status` to `CRITICAL_OVERRIDE`, and records the exact escalation rationale.
+- **Drug-Class Allergy Cross-Check (`FLAGGED_FOR_REVIEW`):** Cross-references `extractedMedications` and `immediateActions` against both `patientContext.knownAllergies` and `extractedAllergies` using deterministic drug-class mappings (including Penicillins -> Amoxicillin / Ampicillin / Augmentin, NSAIDs -> Aspirin / Ibuprofen / Naproxen / Diclofenac, Sulfonamides -> Sulfamethoxazole / Bactrim, Cephalosporins, Opioids, Fluoroquinolones, Macrolides, ACE Inhibitors, and Statins) as well as direct unmapped allergen matching.
+- **Low-Confidence Guardrail (`FLAGGED_FOR_REVIEW`):** Automatically flags any extraction with `confidenceScore < 0.65` for clinician review (while preserving `CRITICAL_OVERRIDE` precedence if a life-threatening red flag is present).
+
+### Emergency Severity Index (ESI 1–5) Acuity Model
+
+- **ESI Level 1 — Resuscitation / Immediate:** Immediate life-saving intervention required (e.g., cardiac arrest, severe hypoxia, anaphylaxis, stroke FAST, severe bleeding, unresponsiveness).
+- **ESI Level 2 — Emergent / High Risk:** High-risk presentation, severe pain/distress, or acute mental-status change requiring urgent ED evaluation.
+- **ESI Level 3 — Urgent:** Clinically stable presentation anticipated to require multiple diagnostic or therapeutic resources.
+- **ESI Level 4 — Less Urgent:** Stable presentation likely requiring a single outpatient or urgent-care resource.
+- **ESI Level 5 — Non-Urgent:** Stable low-acuity complaint appropriate for routine primary care or self-monitoring.
+
+---
+
+## 3. Engineering Pillars
+
+### Code Quality
+- **Strict TypeScript:** `tsconfig.json` enforces `"strict": true`, `"noUncheckedIndexedAccess": true`, and `"noImplicitAny": true` across application and test files, with zero `any` types.
+- **Modular Separation of Concerns:**
+  - `src/schemas/triage.ts` — Zod contracts and inferred TypeScript types
+  - `src/engine/verificationEngine.ts` — Pure, deterministic clinical verification rules
+  - `src/services/geminiService.ts` — Server-only `@google/genai` multimodal client
+  - `src/lib/` — `rateLimiter.ts`, `cache.ts`, and `imageCompression.ts`
+  - `src/app/api/` — `POST /api/triage` and `GET /api/health` route handlers
+  - `src/components/` — `TriageWorkspace.tsx`, `TriageInputPanel.tsx`, and `TriageResultDashboard.tsx`
+- **Clean Static Analysis:** `npm run typecheck` and `npm run lint` (ESLint 10 + `eslint-config-next`) pass with zero errors and zero warnings.
+
+### Security
+- **Secret Isolation:** `GEMINI_API_KEY` is read strictly on the server in `src/services/geminiService.ts` and never logged, serialized, or exposed in error payloads or client chunks. `.gitignore` blocks `.env`, `.env.local`, `.env*`, and tool/skill directories while keeping `.env.example` committed.
+- **Boundary Validation & Attachment Hardening:** `TriageRequestSchema` trims `rawInput` (3–8000 chars), limits attachments to 3 files, enforces a strict MIME allowlist (`image/jpeg`, `image/png`, `image/webp`, `audio/webm`, `audio/mp3`, `application/pdf`), validates base64 syntax, and computes decoded byte size without buffer allocation (`<= 4 MB` per file).
+- **Prompt-Injection Isolation:** Untrusted user text and patient context are wrapped in explicit XML-style boundaries (`<untrusted_patient_narrative>`, `<patient_context>`) with system instructions treating enclosed text strictly as data.
+- **Rate Limiting & Safe Errors:** `src/lib/rateLimiter.ts` enforces 15 requests per 60 seconds per client IP (`429` with `Retry-After`) with stale-entry pruning and bounded key storage (`2000` keys max). Upstream failures (`502`) and timeouts (`504`) return sanitized error codes without stack traces.
+- **Production HTTP Security Headers:** `next.config.ts` sets `Content-Security-Policy` (no `unsafe-eval` in production), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), geolocation=(), microphone=(self)`. Zero `dangerouslySetInnerHTML` anywhere in the codebase.
+
+### Efficiency
+- **Client-Side Image Compression:** `src/lib/imageCompression.ts` resizes images on an HTML5 `<canvas>` to at most `1280px` width and `<= 0.8` quality before base64 encoding.
+- **Bounded SHA-256 TTL Cache:** `src/lib/cache.ts` caches up to 50 normalized triage responses for 5 minutes using `node:crypto` SHA-256 keys (`X-Cache: HIT | MISS`), eliminating duplicate Gemini calls on repeat submissions.
+- **Timeout Guard & Request Cancellation:** Both `geminiService.ts` (20-second timeout) and `TriageWorkspace.tsx` (user-cancellable requests) use `AbortController` to prevent hanging requests and race conditions.
+- **Lean Client Bundles:** Server-only dependencies (`@google/genai`, `node:crypto`) never enter `.next/static/` client chunks (40 KB page bundle, 619 B layout bundle, 1.3 MB total static assets).
+
+### Testing
+- **Offline-Runnable Vitest Suite:** 7 test files covering 42 deterministic tests across schemas, verification rules, rate limiting, caching, image dimension scaling, mocked API routes, and UI workflows (`vitest.config.ts`, `src/test/setup.ts`).
+- **Automated Accessibility Verification:** `vitest-axe` runs WCAG 2.1 AA audits against both the initial workspace and populated `CRITICAL_OVERRIDE` triage dashboards.
+
+### Accessibility
+- **WCAG 2.1 AA Compliance:** Semantic `<header>`, `<main id="main-content">`, `<section>`, and `<footer>` landmarks, a visible-on-focus `Skip to main content` link, and explicit `<label>` or `aria-label` attributes on every control.
+- **Live Announcements & Keyboard Support:** `aria-live="assertive"` (`role="alert"`) for ESI Level 1–2 alerts and error banners, `aria-live="polite"` for loading/voice/copy states, `:focus-visible` focus rings on all interactive elements, and zero clickable `<div>` or `<span>` elements.
+- **Calm Clinical-Editorial Surface:** Fine SVG grain texture layered over a subtle radial-mesh canvas with high-contrast card surfaces, `Plus Jakarta Sans` UI typography, `JetBrains Mono` (`tabular-nums`) clinical data, and crisp `lucide-react` icons only (zero emojis).
+
+---
+
+## 4. Assumptions & Clinical Disclaimer
+
+- **Single-Instance In-Memory Controls:** The sliding-window rate limiter (`src/lib/rateLimiter.ts`) and bounded TTL cache (`src/lib/cache.ts`) are stored in process memory and assume single-instance Node.js execution. Multi-instance or serverless deployments should back both with a shared store such as Redis.
+- **Voice Input Availability:** Live microphone dictation uses the browser Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`). Unsupported browsers automatically display an accessible notice directing users to text input or WebM/MP3 audio attachments.
+- **Medical Disclaimer:** MedBridge AI is a non-diagnostic clinical structuring and decision-support prototype only. It does **not** provide medical diagnoses, prescriptions, or replace qualified clinical judgment. In any life-threatening emergency, contact emergency medical services immediately (**108** or **112** in India, or your local emergency number).
+
+---
+
+## 5. Local Setup & Verification
+
+### Prerequisites
+- Node.js 22+ and npm
+- A Gemini API key for live `/api/triage` inference (unit/component tests run offline with mocks)
+
+### Installation & Configuration
+
+```bash
+git clone <repository-url>
+cd medbridge-ai
+npm install
+cp .env.example .env.local
+```
+
+Edit `.env.local` and set your server-side API key:
+
+```env
+GEMINI_API_KEY=your_actual_gemini_api_key
+GEMINI_MODEL=gemini-4-hydrogen
+```
+
+### Verification Commands
+
+```bash
+# 1. Strict TypeScript check
+npm run typecheck
+
+# 2. ESLint check (0 errors, 0 warnings)
+npm run lint
+
+# 3. Full offline unit, route, component, and vitest-axe accessibility test suite
+npm test
+
+# 4. Production Next.js build
+npm run build
+```
+
+### Running Locally
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Open `http://localhost:3000` in your browser. You can test immediately without typing a scenario from scratch by selecting any of the three built-in demo scenarios (`Acute Chest Pain & Handwritten Meds`, `Pediatric Rash & Penicillin Allergy Conflict`, or `Unstructured Elderly Discharge Summary`), or verify the health endpoint at `GET /api/health`.
