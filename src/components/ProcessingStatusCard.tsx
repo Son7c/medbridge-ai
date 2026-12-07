@@ -66,14 +66,14 @@ export function ProcessingStatusCard({
         <div className="flex items-center gap-2">
           <a
             href="tel:108"
-            className="inline-flex min-h-[34px] items-center gap-1 rounded border border-[#991B1B]/40 bg-[#FDFCF9] px-2.5 py-1 font-mono font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
+            className="inline-flex min-h-[40px] items-center gap-1 rounded border border-[#991B1B]/40 bg-[#FDFCF9] px-2.5 py-1 font-mono font-semibold text-[#991B1B] hover:bg-[#FEE2E2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] sm:min-h-[34px]"
           >
             <PhoneCall className="h-3 w-3" aria-hidden="true" />
             108
           </a>
           <a
             href="tel:112"
-            className="inline-flex min-h-[34px] items-center rounded border border-[#991B1B]/40 bg-[#FDFCF9] px-2.5 py-1 font-mono font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
+            className="inline-flex min-h-[40px] items-center rounded border border-[#991B1B]/40 bg-[#FDFCF9] px-2.5 py-1 font-mono font-semibold text-[#991B1B] hover:bg-[#FEE2E2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] sm:min-h-[34px]"
           >
             112
           </a>

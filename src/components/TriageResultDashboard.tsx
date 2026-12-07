@@ -76,15 +76,16 @@ export function TriageResultDashboard({
         {copyAnnouncement}
       </div>
 
-      {isCriticalAcuity ? (
-        <div role="alert" aria-live="assertive" className="sr-only">
-          {esiVisual.label}. {result.chiefComplaint}. {esiVisual.summary}
-        </div>
-      ) : (
-        <div role="status" aria-live="polite" className="sr-only">
-          {esiVisual.label}. {result.chiefComplaint}. {esiVisual.summary}
-        </div>
-      )}
+      <div role="alert" aria-live="assertive" className="sr-only">
+        {isCriticalAcuity
+          ? `${esiVisual.label}. ${result.chiefComplaint}. ${esiVisual.summary}`
+          : ""}
+      </div>
+      <div role="status" aria-live="polite" className="sr-only">
+        {!isCriticalAcuity
+          ? `${esiVisual.label}. ${result.chiefComplaint}. ${esiVisual.summary}`
+          : ""}
+      </div>
 
       <EsiBanner
         result={result}

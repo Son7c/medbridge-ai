@@ -401,4 +401,61 @@ describe("verifyClinicalTriage", () => {
       /^URGENT EMS ESCALATION \(ESI 1 OVERRIDE\): No immediate dispatch needed\.$/
     );
   });
+
+  it("does not false-positive on comma-separated avoidance lists", () => {
+    const extraction = makeBaseExtraction({
+      extractedMedications: ["Paracetamol 500mg"],
+      immediateActions: [
+        {
+          step: 1,
+          instruction:
+            "Avoid Aspirin, Ibuprofen, and Naproxen due to documented NSAID allergy.",
+          urgency: "URGENT",
+        },
+      ],
+    });
+    const request = makeBaseRequest({
+      rawInput: "Mild headache and fever",
+      patientContext: { knownAllergies: ["NSAIDs"] },
+    });
+
+    const result = verifyClinicalTriage(extraction, request);
+
+    expect(result.verification.allergyConflicts).toEqual([]);
+    expect(result.verification.status).toBe("VERIFIED");
+  });
+
+  it("enforces Step 1 108/112 action and dispatch escalation on direct esiLevel 1 extractions without changing VERIFIED status", () => {
+    const extraction = makeBaseExtraction({
+      esiLevel: 1,
+      symptoms: ["severe bleeding"],
+      immediateActions: [
+        {
+          step: 1,
+          instruction: "Apply firm direct pressure to the wound.",
+          urgency: "IMMEDIATE",
+        },
+      ],
+      emergencyDispatchScript: "No ambulance required; monitor locally.",
+    });
+    const request = makeBaseRequest({
+      rawInput: "Severe bleeding from deep laceration",
+    });
+
+    const result = verifyClinicalTriage(extraction, request);
+
+    expect(result.esiLevel).toBe(1);
+    expect(result.verification.status).toBe("VERIFIED");
+    expect(result.verification.redFlagOverrides).toEqual([]);
+    expect(result.immediateActions[0]).toEqual({
+      step: 1,
+      instruction:
+        "CALL 108 / 112 IMMEDIATELY — Life-threatening clinical red flag detected by deterministic safety verification. Do not delay emergency medical care.",
+      urgency: "IMMEDIATE",
+    });
+    expect(result.immediateActions[1]?.step).toBe(2);
+    expect(result.emergencyDispatchScript).toMatch(
+      /^URGENT EMS ESCALATION \(ESI 1 OVERRIDE\): /
+    );
+  });
 });

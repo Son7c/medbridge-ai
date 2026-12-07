@@ -179,7 +179,7 @@ export const ClinicalExtractionSchema = z.object({
   extractedAllergies: z.array(z.string().trim().min(1)),
   vitalRedFlags: z.array(z.string().trim().min(1)),
   esiLevel: z.number().int().min(1).max(5),
-  immediateActions: z.array(ImmediateActionSchema),
+  immediateActions: z.array(ImmediateActionSchema).min(1),
   emergencyDispatchScript: z.string().trim().min(1),
   hospitalHandoffSummary: z.string().trim().min(1),
   confidenceScore: z.number().min(0).max(1),

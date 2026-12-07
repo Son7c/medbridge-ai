@@ -107,4 +107,63 @@ describe("triageApiClient", () => {
       expect(network.errorMessage).toMatch(/Network error/i);
     }
   });
+
+  it("surfaces field-level and form-level 400 validation details", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid triage request payload.",
+            details: {
+              formErrors: [],
+              fieldErrors: {
+                rawInput: [
+                  "Clinical narrative must contain at least 3 characters unless media attachments are provided.",
+                ],
+              },
+            },
+          },
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    const fieldRes = await submitTriageRequest(
+      { rawInput: "hi" },
+      new AbortController().signal
+    );
+    expect(fieldRes).toEqual({
+      ok: false,
+      aborted: false,
+      errorMessage:
+        "Clinical narrative must contain at least 3 characters unless media attachments are provided.",
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid triage request payload.",
+            details: {
+              formErrors: ["Payload failed top-level validation rule."],
+              fieldErrors: {},
+            },
+          },
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    const formRes = await submitTriageRequest(
+      { rawInput: "hi" },
+      new AbortController().signal
+    );
+    expect(formRes).toEqual({
+      ok: false,
+      aborted: false,
+      errorMessage: "Payload failed top-level validation rule.",
+    });
+  });
 });

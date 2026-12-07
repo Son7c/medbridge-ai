@@ -273,8 +273,8 @@ describe("MedBridge Component Flows & Accessibility", () => {
       />
     );
 
-    // Polite announcement for ESI 4 (no assertive alert)
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // Polite announcement for ESI 4 (assertive alert container mounted but empty)
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
     const statuses = screen.getAllByRole("status");
     expect(statuses.some((el) => /ESI Level 4/i.test(el.textContent ?? ""))).toBe(
       true
@@ -470,5 +470,31 @@ describe("MedBridge Component Flows & Accessibility", () => {
       screen.getByText(/Plain narrative handoff without SBAR tags/i)
     ).toBeInTheDocument();
     expect(screen.getByText(/Verified not-a-valid-date/i)).toBeInTheDocument();
+  });
+
+  it("parses full-word SBAR prefixes and binds narrative error via aria-describedby", async () => {
+    const user = userEvent.setup();
+    const fullWordSbar = makeVerifiedEsi4();
+    const { rerender } = render(
+      <TriageResultDashboard
+        result={{
+          ...fullWordSbar,
+          hospitalHandoffSummary:
+            "Situation: 74F mild dizziness. Background: Hypertension. Assessment: ESI 4 stable. Recommendation: Clinic BP review.",
+        }}
+      />
+    );
+    expect(screen.getByText("S · Situation")).toBeInTheDocument();
+    expect(screen.getByText("R · Recommendation")).toBeInTheDocument();
+
+    rerender(<TriageWorkspace />);
+    await user.click(
+      screen.getByRole("button", { name: /Run Triage Verification/i })
+    );
+    const narrative = screen.getByLabelText(/Patient Narrative/i);
+    const describedBy = narrative.getAttribute("aria-describedby") ?? "";
+    const errorEl = screen.getByRole("alert");
+    expect(errorEl.id).not.toBe("");
+    expect(describedBy.split(" ")).toContain(errorEl.id);
   });
 });

@@ -12,7 +12,7 @@ MedBridge AI targets **WCAG 2.1 Level AA** compliance so patients, caregivers, a
 - **Iconography Hygiene:** Zero emojis appear anywhere in rendered UI copy. Decorative `lucide-react` icons carry `aria-hidden="true"`, while interactive controls include visible labels or descriptive `aria-label` attributes.
 
 ### 2. Keyboard Navigation & Focus Management
-- **Full Keyboard Operability:** All interactive controls use native `<button>`, `<a>`, `<input>`, `<select>`, and `<textarea>` elements (zero clickable `<div>` or `<span>` elements), with visible `:focus-visible` rings (`2px` `#0F766E`).
+- **Full Keyboard Operability:** All interactive controls use native `<button>`, `<a>`, `<input>`, `<select>`, and `<textarea>` elements (zero clickable `<div>` or `<span>` elements), with visible `:focus-visible` rings (`2px` `#0F766E`). Hidden file `<input type="file">` controls use `tabIndex={-1}` so keyboard focus lands directly on the visible **Select Files** button inside a `focus-within` highlighted dropzone.
 - **Keyboard Submit Shortcut:** Pressing `Ctrl + Enter` or `Cmd + Enter` inside `Patient Narrative` (`src/components/PatientNarrativeField.tsx`) validates and submits the clinical triage form.
 - **Programmatic Focus Recovery:**
   - Submitting with missing required input or invalid age (`0–130`) focuses the invalid field (`narrativeRef` or `ageInputRef`) and binds `aria-invalid` and `aria-describedby`.
@@ -24,7 +24,7 @@ MedBridge AI targets **WCAG 2.1 Level AA** compliance so patients, caregivers, a
   - ESI Level 1–2 triage banners announce a concise emergency summary (`ESI Level`, chief complaint, and action guidance) via a screen-reader-only region without overwhelming users with verbose metadata.
   - Validation errors, attachment errors, and HTTP `429` / `502` / `504` notices announce immediately.
 - **Polite Status Updates (`role="status"` / `aria-live="polite"`):**
-  - ESI Level 3–5 triage completions, processing status/elapsed timer, cancellation notices, voice dictation status, clipboard copy confirmations/fallbacks, and undoable form-clear notifications use non-interruptive polite regions.
+  - Persistent screen-reader live regions remain mounted in `TriageResultDashboard.tsx` for both assertive ESI 1–2 alerts and polite ESI 3–5 updates; processing status/elapsed timer, cancellation notices, voice dictation status, clipboard copy confirmations/fallbacks, and undoable form-clear notifications use non-interruptive polite regions.
 
 ### 4. Contrast, Typography, Motion & Responsive Targets
 - **High-Contrast Editorial-Clinical Palette:** `#18181B` and `#52525B` text on `#F6F4EF` / `#FDFCF9` light paper surfaces with `Newsreader`, `DM Sans`, and `IBM Plex Mono` (`tabular-nums`). Critical ESI Level 1–2 dark header strips (`#991B1B` and `#C2410C`) use solid high-contrast `#FDFCF9` pills with `#7F1D1D` text for `Call 108` and `Call 112`.

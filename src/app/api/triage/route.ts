@@ -85,23 +85,55 @@ async function readBoundedBodyText(
 }
 
 function extractClientIp(request: NextRequest): string {
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) {
-    const firstHop = forwardedFor.split(",")[0]?.trim();
-    if (firstHop) {
-      return firstHop;
+  const trustedHeaders = [
+    "x-vercel-forwarded-for",
+    "cf-connecting-ip",
+    "x-real-ip",
+  ] as const;
+
+  for (const headerName of trustedHeaders) {
+    const value = request.headers.get(headerName)?.trim();
+    if (value) {
+      const firstValue = value.split(",")[0]?.trim();
+      if (firstValue) {
+        return firstValue;
+      }
     }
   }
 
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  return realIp || "anonymous";
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  if (forwardedFor) {
+    const hops = forwardedFor
+      .split(",")
+      .map((hop) => hop.trim())
+      .filter((hop) => hop.length > 0);
+    const rightmostHop = hops[hops.length - 1];
+    if (rightmostHop) {
+      return rightmostHop;
+    }
+  }
+
+  return "anonymous";
 }
 
 /**
- * Processes multimodal clinical triage requests through rate limiting, schema validation,
- * bounded response caching, Gemini structured extraction, and deterministic verification.
+ * Processes multimodal clinical triage requests through Content-Type verification, rate limiting,
+ * schema validation, bounded response caching, Gemini structured extraction, and deterministic verification.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) {
+    return jsonNoStore(
+      {
+        error: {
+          code: "UNSUPPORTED_MEDIA_TYPE",
+          message: "Content-Type must be application/json.",
+        },
+      },
+      { status: 415 }
+    );
+  }
+
   const clientIp = extractClientIp(request);
   const rateLimit = checkRateLimit(clientIp);
 

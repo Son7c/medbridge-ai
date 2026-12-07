@@ -380,4 +380,61 @@ describe("POST /api/triage", () => {
     expect(res.status).toBe(499);
     expect(res.headers.get("Cache-Control")).toBe("no-store, private");
   });
+
+  it("returns 415 UNSUPPORTED_MEDIA_TYPE for non-JSON Content-Type headers", async () => {
+    const req = new NextRequest("http://localhost:3000/api/triage", {
+      method: "POST",
+      headers: {
+        "content-type": "text/plain",
+        "x-forwarded-for": "203.0.113.55",
+      },
+      body: '{"rawInput":"Mild fever"}',
+    });
+
+    const res = await triagePost(req);
+    expect(res.status).toBe(415);
+    expect(res.headers.get("Cache-Control")).toBe("no-store, private");
+    const json = (await res.json()) as { error: { code: string } };
+    expect(json.error.code).toBe("UNSUPPORTED_MEDIA_TYPE");
+    expect(generateContentMock).not.toHaveBeenCalled();
+  });
+
+  it("extracts trusted proxy headers and rightmost X-Forwarded-For hop for rate limiting", async () => {
+    generateContentMock.mockResolvedValue({
+      text: JSON.stringify(makeExtraction()),
+    });
+
+    // Exhaust bucket for proxy-appended rightmost IP 203.0.113.77 using spoofed leftmost hops
+    for (let i = 0; i < 15; i += 1) {
+      const res = await triagePost(
+        makeJsonRequest(
+          { rawInput: `Hop test symptom ${i}` },
+          { "x-forwarded-for": `198.51.100.${i}, 203.0.113.77` }
+        )
+      );
+      expect(res.status).toBe(200);
+    }
+
+    // Same rightmost hop with a different spoofed leftmost hop must still be rate-limited
+    const blocked = await triagePost(
+      makeJsonRequest(
+        { rawInput: "Should hit rightmost hop bucket" },
+        { "x-forwarded-for": "198.51.100.250, 203.0.113.77" }
+      )
+    );
+    expect(blocked.status).toBe(429);
+
+    // Trusted cf-connecting-ip header overrides x-forwarded-for
+    const trustedRes = await triagePost(
+      makeJsonRequest(
+        { rawInput: "Trusted Cloudflare IP check" },
+        {
+          "cf-connecting-ip": "192.0.2.44",
+          "x-forwarded-for": "198.51.100.250, 203.0.113.77",
+        }
+      )
+    );
+    expect(trustedRes.status).toBe(200);
+    expect(trustedRes.headers.get("X-RateLimit-Remaining")).toBe("14");
+  });
 });

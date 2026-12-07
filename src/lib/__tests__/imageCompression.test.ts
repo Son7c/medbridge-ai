@@ -12,10 +12,14 @@ describe("imageCompression", () => {
     vi.unstubAllGlobals();
   });
 
-  it("scales oversized images proportionally to max 1280px width without upscaling smaller ones", () => {
+  it("scales oversized landscape and tall portrait images proportionally to max 1280px longest edge without upscaling smaller ones", () => {
     expect(computeTargetDimensions(2560, 1440, 1280)).toEqual({
       width: 1280,
       height: 720,
+    });
+    expect(computeTargetDimensions(1080, 6000, 1280)).toEqual({
+      width: 230,
+      height: 1280,
     });
     expect(computeTargetDimensions(900, 600, 1280)).toEqual({
       width: 900,
@@ -191,5 +195,54 @@ describe("imageCompression", () => {
       )
     ).rejects.toThrow(/Unable to decode/i);
     expect(revokeSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports true PNG mimeType on WebP canvas fallback and fills white background before PNG-to-JPEG re-encoding", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock-webp");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+
+    class MockWebpImage {
+      naturalWidth = 800;
+      naturalHeight = 600;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_v: string) {
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal("Image", MockWebpImage);
+
+    const fillRect = vi.fn();
+    const drawImage = vi.fn();
+    const mockCtx = { fillStyle: "", fillRect, drawImage };
+    const toDataURL = vi
+      .fn()
+      .mockReturnValueOnce("data:image/png;base64,iVBORw0KGgo=")
+      .mockReturnValueOnce(`data:image/png;base64,${"A".repeat(4_600_000)}`)
+      .mockReturnValueOnce("data:image/jpeg;base64,/9j/whitefill");
+
+    vi.spyOn(document, "createElement").mockImplementation(() => {
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => mockCtx,
+        toDataURL,
+      } as unknown as HTMLCanvasElement;
+    });
+
+    const webpFile = new File(["RIFFxxxxWEBP"], "rx.webp", {
+      type: "image/webp",
+    });
+    const webpResult = await compressImageAttachment(webpFile);
+    expect(webpResult.mimeType).toBe("image/png");
+    expect(webpResult.base64Data).toBe("iVBORw0KGgo=");
+
+    const hugePngFile = new File([new Uint8Array([0x89, 0x50])], "alpha.png", {
+      type: "image/png",
+    });
+    const jpegFallback = await compressImageAttachment(hugePngFile);
+    expect(jpegFallback.mimeType).toBe("image/jpeg");
+    expect(mockCtx.fillStyle).toBe("#ffffff");
+    expect(fillRect).toHaveBeenCalledWith(0, 0, 800, 600);
   });
 });

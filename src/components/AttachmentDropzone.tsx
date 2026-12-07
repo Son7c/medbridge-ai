@@ -103,7 +103,7 @@ export function AttachmentDropzone({
             void onAddAttachments(event.dataTransfer.files);
           }
         }}
-        className={`mt-2 flex flex-col items-center justify-center rounded-md border border-dashed px-4 py-4 text-center transition-colors ${
+        className={`mt-2 flex flex-col items-center justify-center rounded-md border border-dashed px-4 py-4 text-center transition-colors focus-within:border-[#0F766E] focus-within:ring-2 focus-within:ring-[#0F766E]/25 ${
           isDragging
             ? "border-[#0F766E] bg-[#F0FDFA]"
             : "border-[#D6D1C7] bg-[#F6F4EF]/75"
@@ -114,6 +114,7 @@ export function AttachmentDropzone({
           id={fileInputId}
           name="attachments"
           type="file"
+          tabIndex={-1}
           accept={ALLOWED_ATTACHMENT_MIME_TYPES.join(",")}
           multiple
           disabled={isSubmitting || attachments.length >= MAX_ATTACHMENTS}

@@ -21,31 +21,60 @@ function normalizeStringList(items: readonly string[] | undefined): string[] {
     .sort();
 }
 
+function updateHashField(
+  hash: ReturnType<typeof createHash>,
+  value: string
+): void {
+  hash.update(String(value.length));
+  hash.update("\0");
+  hash.update(value);
+  hash.update("\0");
+}
+
+function updateHashList(
+  hash: ReturnType<typeof createHash>,
+  items: readonly string[]
+): void {
+  hash.update(String(items.length));
+  hash.update("\0");
+  for (const item of items) {
+    updateHashField(hash, item);
+  }
+}
+
 /**
- * Computes a deterministic SHA-256 hash key for a normalized triage request.
+ * Computes a deterministic SHA-256 hash key incrementally over normalized request fields
+ * without allocating large serialized JSON strings for multimodal base64 payloads.
  */
 function buildCacheKey(request: TriageRequest): string {
-  const normalizedPayload = {
-    rawInput: request.rawInput.trim(),
-    attachments: (request.attachments ?? []).map((attachment) => ({
-      mimeType: attachment.mimeType,
-      base64Data: attachment.base64Data.trim(),
-      fileName: attachment.fileName?.trim() ?? null,
-    })),
-    patientContext: {
-      age: request.patientContext?.age ?? null,
-      knownAllergies: normalizeStringList(
-        request.patientContext?.knownAllergies
-      ),
-      currentMedications: normalizeStringList(
-        request.patientContext?.currentMedications
-      ),
-    },
-  };
+  const hash = createHash("sha256");
 
-  return createHash("sha256")
-    .update(JSON.stringify(normalizedPayload))
-    .digest("hex");
+  updateHashField(hash, request.rawInput.trim());
+
+  const attachments = request.attachments ?? [];
+  hash.update(String(attachments.length));
+  hash.update("\0");
+  for (const attachment of attachments) {
+    updateHashField(hash, attachment.mimeType);
+    updateHashField(hash, attachment.base64Data.trim());
+  }
+
+  const ageStr =
+    request.patientContext?.age !== undefined
+      ? String(request.patientContext.age)
+      : "";
+  updateHashField(hash, ageStr);
+
+  updateHashList(
+    hash,
+    normalizeStringList(request.patientContext?.knownAllergies)
+  );
+  updateHashList(
+    hash,
+    normalizeStringList(request.patientContext?.currentMedications)
+  );
+
+  return hash.digest("hex");
 }
 
 function pruneExpiredEntries(now: number): void {

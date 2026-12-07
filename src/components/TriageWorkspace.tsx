@@ -27,6 +27,11 @@ function scrollElementIntoView(element: HTMLElement | null, mobileOnly = false):
   element.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth", block: "start" });
 }
 
+interface ClearedUndoState {
+  readonly draft: DraftSnapshot;
+  readonly attachments: readonly UploadedAttachment[];
+}
+
 export function TriageWorkspace() {
   const { draft, setDraftSnapshot, ageError } = useIntakeDraft();
   const { rawInput, ageInput, allergiesInput, medicationsInput } = draft;
@@ -38,7 +43,7 @@ export function TriageWorkspace() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
-  const [clearedSnapshot, setClearedSnapshot] = useState<DraftSnapshot | null>(null);
+  const [clearedUndoState, setClearedUndoState] = useState<ClearedUndoState | null>(null);
   const [result, setResult] = useState<VerifiedTriageResponse | null>(null);
   const [cacheStatus, setCacheStatus] = useState<"HIT" | "MISS" | null>(null);
 
@@ -72,7 +77,10 @@ export function TriageWorkspace() {
     try {
       const { added, error } = await processAttachmentFiles(incomingFiles, attachments.length);
       if (error) setAttachmentError(error);
-      if (added.length > 0) setAttachments((prev) => [...prev, ...added]);
+      if (added.length > 0) {
+        setAttachments((prev) => [...prev, ...added]);
+        setClearedUndoState(null);
+      }
     } catch {
       setAttachmentError("Unable to read one of the selected files. Please verify the file and retry.");
     } finally {
@@ -94,17 +102,26 @@ export function TriageWorkspace() {
     setAttachmentError(null);
     setErrorMessage(null);
     setStatusNotice(null);
-    setClearedSnapshot(null);
+    setClearedUndoState(null);
     setResult(null);
     setCacheStatus(null);
   };
 
   const handleReset = () => {
     abortControllerRef.current?.abort();
-    if (rawInput.trim() || ageInput.trim() || allergiesInput.trim() || medicationsInput.trim()) {
-      setClearedSnapshot({ rawInput, ageInput, allergiesInput, medicationsInput });
+    if (
+      rawInput.trim() ||
+      ageInput.trim() ||
+      allergiesInput.trim() ||
+      medicationsInput.trim() ||
+      attachments.length > 0
+    ) {
+      setClearedUndoState({
+        draft: { rawInput, ageInput, allergiesInput, medicationsInput },
+        attachments: [...attachments],
+      });
       if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
-      undoTimerRef.current = window.setTimeout(() => setClearedSnapshot(null), 8000);
+      undoTimerRef.current = window.setTimeout(() => setClearedUndoState(null), 8000);
     }
     setDraftSnapshot(EMPTY_DRAFT);
     setAttachments([]);
@@ -118,9 +135,10 @@ export function TriageWorkspace() {
   };
 
   const handleUndoClear = () => {
-    if (!clearedSnapshot) return;
-    setDraftSnapshot(clearedSnapshot);
-    setClearedSnapshot(null);
+    if (!clearedUndoState) return;
+    setDraftSnapshot(clearedUndoState.draft);
+    setAttachments([...clearedUndoState.attachments]);
+    setClearedUndoState(null);
     if (undoTimerRef.current !== null) {
       window.clearTimeout(undoTimerRef.current);
       undoTimerRef.current = null;
@@ -138,7 +156,7 @@ export function TriageWorkspace() {
   const handleSubmit = async () => {
     setErrorMessage(null);
     setStatusNotice(null);
-    setClearedSnapshot(null);
+    setClearedUndoState(null);
     if (ageError) return;
 
     const parsedAge = ageInput.trim() ? Number(ageInput.trim()) : undefined;
@@ -201,25 +219,35 @@ export function TriageWorkspace() {
           rawInput={rawInput}
           onRawInputChange={(value) => {
             setDraftSnapshot({ ...draft, rawInput: value });
-            if (clearedSnapshot) setClearedSnapshot(null);
+            setClearedUndoState(null);
           }}
           ageInput={ageInput}
-          onAgeInputChange={(v) => setDraftSnapshot({ ...draft, ageInput: v })}
+          onAgeInputChange={(v) => {
+            setDraftSnapshot({ ...draft, ageInput: v });
+            setClearedUndoState(null);
+          }}
           ageError={ageError}
           allergiesInput={allergiesInput}
-          onAllergiesInputChange={(v) => setDraftSnapshot({ ...draft, allergiesInput: v })}
+          onAllergiesInputChange={(v) => {
+            setDraftSnapshot({ ...draft, allergiesInput: v });
+            setClearedUndoState(null);
+          }}
           medicationsInput={medicationsInput}
-          onMedicationsInputChange={(v) => setDraftSnapshot({ ...draft, medicationsInput: v })}
+          onMedicationsInputChange={(v) => {
+            setDraftSnapshot({ ...draft, medicationsInput: v });
+            setClearedUndoState(null);
+          }}
           attachments={attachments}
           onAddAttachments={handleAddAttachments}
           onRemoveAttachment={(id) => {
             setAttachments((prev) => prev.filter((item) => item.id !== id));
             setAttachmentError(null);
+            setClearedUndoState(null);
           }}
           attachmentError={attachmentError}
           isProcessingFiles={isProcessingFiles}
           isSubmitting={isSubmitting}
-          canUndoClear={clearedSnapshot !== null}
+          canUndoClear={clearedUndoState !== null}
           onUndoClear={handleUndoClear}
           onSubmit={() => void handleSubmit()}
           onCancel={handleCancel}

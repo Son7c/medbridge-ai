@@ -23,11 +23,11 @@ MedBridge AI uses a **two-stage AI + deterministic verification architecture**:
 flowchart TD
     A["Messy Multimodal Input<br/>(Voice / Photos / Audio / PDF / Text)"] --> B["Client Canvas Image Compression<br/>(&lt;= 1280px, quality &lt;= 0.8)"]
     B --> C["POST /api/triage"]
-    C --> D["Sliding-Window Rate Limiter<br/>(15 req / 60s per IP, max 2000 keys)"]
+    C --> D["Content-Type 415 Guard &amp;<br/>Rate Limiter (15 req / 60s per IP)"]
     D --> E["Streaming 18 MB Body Guard +<br/>Zod Schema &amp; Magic-Byte Validation"]
     E --> F{"SHA-256 LRU + TTL Cache<br/>(50 entries, 5 min)"}
     F -- "HIT" --> K["VerifiedTriageResponse<br/>(X-Cache: HIT, Cache-Control: no-store)"]
-    F -- "MISS" --> G["Gemini 3.5 Flash-Lite<br/>(XML-Escaped Prompt, JSON Schema, 60s Timeout)"]
+    F -- "MISS" --> G["Gemini 3.5 Flash-Lite<br/>(XML-Escaped Prompt, JSON Schema, 52s Timeout)"]
     G --> H["Deterministic Clinical Verification Engine"]
     H --> H1["Critical Red-Flag ESI 1 Override"]
     H --> H2["9-Class Drug Allergy Cross-Check"]
@@ -47,7 +47,7 @@ Every AI extraction passes through three pure, auditable safety checks:
 1. **Critical Red-Flag Override (`CRITICAL_OVERRIDE`):**
    - Strips negated clinical clauses (e.g., *"denies chest pain"*, *"no known allergies"*) while stopping at commas and pivot words and preserving critical negative vitals (*"no pulse"*, *"no breathing"*, *"not breathing"*, *"cannot breathe"*).
    - Scans `rawInput`, `symptoms`, and `vitalRedFlags` for acute coronary syndrome / cardiac arrest, stroke FAST signs, unresponsiveness, severe hemorrhage, anaphylaxis / airway obstruction, and severe respiratory distress or `SpO2 < 90%`.
-   - If detected and Gemini returned `esiLevel > 1`, the engine overrides `esiLevel` to `1`, sets status to `CRITICAL_OVERRIDE`, prepends a deterministic Step 1 `IMMEDIATE` 108/112 action (re-numbering subsequent steps), and escalates non-urgent dispatch scripts.
+   - If detected (or if Gemini already assigned `esiLevel: 1`), the engine ensures `esiLevel` is `1` (`CRITICAL_OVERRIDE` when escalated from a lower tier, preserving `VERIFIED` otherwise), prepends a deterministic Step 1 `IMMEDIATE` 108/112 action if absent, and escalates non-urgent or negated dispatch scripts.
 2. **Drug-Class Allergy Cross-Check (`FLAGGED_FOR_REVIEW`):**
    - Cross-references `extractedMedications`, `patientContext.currentMedications`, and affirmative `immediateActions` clauses (ignoring protective *"avoid / do not administer / hold"* clauses while catching mixed recommendations) against `patientContext.knownAllergies` and `extractedAllergies`.
    - Covers **9 deterministic drug classes** (Penicillins, Cephalosporins, NSAIDs, Sulfonamides, Opioids, Fluoroquinolones, Macrolides, ACE Inhibitors, Statins) plus direct unmapped allergen matching.
@@ -80,17 +80,17 @@ Every AI extraction passes through three pure, auditable safety checks:
 | :--- | :--- | :--- |
 | **Contracts** | `src/schemas/triage.ts` | Zod request/response schemas, MIME allowlist, base64 size math, magic-byte signature validation |
 | **Safety Engine** | `src/engine/verificationEngine.ts` | Pure deterministic red-flag overrides, negation scoping, 9-class drug allergy checks, confidence guardrails |
-| **AI Service** | `src/services/geminiService.ts` | Server-only memoized `@google/genai` client, hoisted JSON schema, XML escaping, `503` retry + `gemini-3.1-flash-lite` fallback, 60s timeout + client abort propagation |
-| **API Routes** | `src/app/api/triage/route.ts`, `src/app/api/health/route.ts` | Streaming 18 MB body guard, rate limiting, LRU+TTL cache, `no-store` privacy headers, liveness probe |
+| **AI Service** | `src/services/geminiService.ts` | `server-only` memoized `@google/genai` client, hoisted JSON schema, XML escaping, `503` retry + `gemini-3.1-flash-lite` fallback, 52s timeout + client abort propagation |
+| **API Routes** | `src/app/api/triage/route.ts`, `src/app/api/health/route.ts` | `415` JSON `Content-Type` guard, streaming 18 MB body guard, trusted-proxy rate limiting, LRU+TTL cache, `no-store` privacy headers, liveness probe |
 | **Utilities & Hooks** | `src/lib/*`, `src/hooks/*`, `src/data/*` | Rate limiter, SHA-256 cache, canvas image compression, attachment processor, API client, voice dictation & draft hooks |
 | **UI Components** | `src/components/*` | Focused, WCAG 2.1 AA components (`TriageWorkspace`, `TriageInputPanel`, `PatientNarrativeField`, `PatientContextFields`, `AttachmentDropzone`, `ProcessingStatusCard`, `TriageReadinessCard`, `TriageResultDashboard`, `EsiBanner`, `TriageSafetySections`, `HandoffBriefSection`) |
 
 ### Efficiency & Resilience
-- **Transient HTTP `503` Recovery:** `analyzeClinicalTriage` in `src/services/geminiService.ts` retries the primary model once after an abortable `500ms` backoff on HTTP `503 UNAVAILABLE` and automatically falls back once to `GEMINI_FALLBACK_MODEL` (default `gemini-3.1-flash-lite`) within the shared 60s request budget before surfacing a normalized `502`.
-- **Client Image Compression & Caching:** Canvas resizing (`<= 1280px`, `<= 0.8` quality, PNG->JPEG fallback) paired with bounded SHA-256 LRU+TTL caching (`50` entries, `5` min) minimizes duplicate tokens and bandwidth.
+- **Transient HTTP `503` Recovery:** `analyzeClinicalTriage` in `src/services/geminiService.ts` retries the primary model once after an abortable `500ms` backoff on HTTP `503 UNAVAILABLE` and automatically falls back once to `GEMINI_FALLBACK_MODEL` (default `gemini-3.1-flash-lite`) within the shared 52s request budget (leaving 8s headroom before Next.js `maxDuration = 60`) before surfacing a normalized `502`.
+- **Client Image Compression & Incremental Caching:** Canvas resizing (`<= 1280px` longest edge across landscape and tall portrait images, `<= 0.8` quality, true MIME detection, white fill before PNG-to-JPEG fallback) paired with incremental SHA-256 LRU+TTL hashing (`50` entries, `5` min) avoids large string allocations and minimizes duplicate tokens.
 
 ### Testing
-- **Offline-Runnable Vitest Suite & Coverage:** 12 test files covering 79 deterministic tests across schemas, magic-byte validation, clinical verification & negation rules, rate limiting, LRU/TTL caching, image compression & attachment processing, mocked Gemini service retry/fallback/error/timeout/abort handling, API routes (`200`, `400`, `413`, `429`, `499`, `500`, `502`, `504`), and UI workflows (`vitest.config.ts`, `src/test/setup.ts`). V8 coverage measures `93.08%` statements, `84.77%` branches, `94.28%` functions, and `94.1%` lines (enforcing `85% / 80% / 85% / 85%` thresholds via `npm run test:coverage`).
+- **Offline-Runnable Vitest Suite & Coverage:** 12 test files covering 87 deterministic tests across schemas, magic-byte validation, clinical verification & negation rules, rate limiting, LRU/TTL caching, image compression & attachment processing, mocked Gemini service retry/fallback/error/timeout/abort handling, API routes (`200`, `400`, `413`, `415`, `429`, `499`, `500`, `502`, `504`), and UI workflows (`vitest.config.ts`, `src/test/setup.ts`). V8 coverage measures `93.28%` statements, `84.49%` branches, `94.52%` functions, and `94.14%` lines (enforcing `85% / 80% / 85% / 85%` thresholds via `npm run test:coverage`).
 - **Automated Accessibility Verification:** `vitest-axe` runs WCAG 2.1 AA audits across initial intake, `VERIFIED`, `FLAGGED_FOR_REVIEW`, and `CRITICAL_OVERRIDE` dashboards, as well as the full `HomePage`.
 
 ---
@@ -156,7 +156,7 @@ npm run typecheck
 # 2. ESLint check (0 errors, 0 warnings)
 npm run lint
 
-# 3. Full offline unit, route, component, and vitest-axe accessibility test suite (79 tests)
+# 3. Full offline unit, route, component, and vitest-axe accessibility test suite (87 tests)
 npm test
 
 # 4. Run full suite with V8 code coverage thresholds (85% stmts/funcs/lines, 80% branches)

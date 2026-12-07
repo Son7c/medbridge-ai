@@ -33,24 +33,37 @@ export function isCompressibleImageMimeType(
 }
 
 /**
- * Computes proportional target dimensions bounded by `maxWidth` without upscaling.
+ * Computes proportional target dimensions bounded by `maxDimension` on the longest edge without upscaling.
  */
 export function computeTargetDimensions(
   width: number,
   height: number,
-  maxWidth: number = DEFAULT_MAX_IMAGE_WIDTH
+  maxDimension: number = DEFAULT_MAX_IMAGE_WIDTH
 ): { readonly width: number; readonly height: number } {
   if (width <= 0 || height <= 0) {
     return { width: 1, height: 1 };
   }
-  if (width <= maxWidth) {
+  const longestEdge = Math.max(width, height);
+  if (longestEdge <= maxDimension) {
     return { width: Math.round(width), height: Math.round(height) };
   }
-  const scale = maxWidth / width;
+  const scale = maxDimension / longestEdge;
   return {
-    width: Math.round(maxWidth),
+    width: Math.max(1, Math.round(width * scale)),
     height: Math.max(1, Math.round(height * scale)),
   };
+}
+
+function extractDataUrlMimeType(
+  dataUrl: string,
+  fallback: CompressibleImageMimeType
+): CompressibleImageMimeType {
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,/.exec(dataUrl);
+  const extracted = match?.[1];
+  if (extracted && isCompressibleImageMimeType(extracted)) {
+    return extracted;
+  }
+  return fallback;
 }
 
 function stripDataUrlPrefix(dataUrl: string): string {
@@ -139,13 +152,20 @@ export async function compressImageAttachment(
 
     let outputMimeType: CompressibleImageMimeType = file.type;
     let dataUrl = canvas.toDataURL(outputMimeType, quality);
+    outputMimeType = extractDataUrlMimeType(dataUrl, outputMimeType);
     let base64Data = stripDataUrlPrefix(dataUrl);
     let compressedBytes = estimateBase64Bytes(base64Data);
 
     // Canvas ignores `quality` for PNG; re-encode oversized PNGs as JPEG at <=0.8 quality.
     if (outputMimeType === "image/png" && compressedBytes > MAX_SAFE_PNG_BYTES) {
       outputMimeType = "image/jpeg";
+      if (typeof context.fillRect === "function") {
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, target.width, target.height);
+      }
+      context.drawImage(img, 0, 0, target.width, target.height);
       dataUrl = canvas.toDataURL(outputMimeType, quality);
+      outputMimeType = extractDataUrlMimeType(dataUrl, outputMimeType);
       base64Data = stripDataUrlPrefix(dataUrl);
       compressedBytes = estimateBase64Bytes(base64Data);
     }

@@ -257,7 +257,9 @@ const NEGATED_CLINICAL_CLAUSE_PATTERN =
 
 function extractAffirmativeActionClauses(instruction: string): string {
   return instruction
-    .split(/[.;,]+|\b(?:but|however|instead)\b/i)
+    .split(
+      /[.;]+|\b(?:but|however|instead)\b|\s*,\s*(?=(?:give|administer|start|take|use|prescribe|offer|switch)\b)/i
+    )
     .map((clause) => clause.trim())
     .filter(
       (clause) =>
@@ -415,21 +417,26 @@ export function verifyClinicalTriage(
     ...action,
   }));
 
-  const normalizedActions =
-    status === "CRITICAL_OVERRIDE"
-      ? [
-          {
-            step: 1,
-            instruction:
-              "CALL 108 / 112 IMMEDIATELY — Life-threatening clinical red flag detected by deterministic safety verification. Do not delay emergency medical care.",
-            urgency: "IMMEDIATE" as const,
-          },
-          ...baseActions,
-        ].map((action, index) => ({
-          ...action,
-          step: index + 1,
-        }))
-      : baseActions;
+  const hasEmergencyCallAction = baseActions.some((action) =>
+    /\b(?:108|112)\b/.test(action.instruction)
+  );
+  const needsEmergencyStepOne =
+    finalEsiLevel === 1 && !hasEmergencyCallAction;
+
+  const normalizedActions = needsEmergencyStepOne
+    ? [
+        {
+          step: 1,
+          instruction:
+            "CALL 108 / 112 IMMEDIATELY — Life-threatening clinical red flag detected by deterministic safety verification. Do not delay emergency medical care.",
+          urgency: "IMMEDIATE" as const,
+        },
+        ...baseActions,
+      ].map((action, index) => ({
+        ...action,
+        step: index + 1,
+      }))
+    : baseActions;
 
   const hasNegatedEmsDispatch =
     /\b(?:no|not|without)\s+(?:immediate\s+)?(?:ambulance|ems|emergency|dispatch)\b/i.test(
@@ -440,8 +447,7 @@ export function verifyClinicalTriage(
   );
 
   const normalizedDispatchScript =
-    status === "CRITICAL_OVERRIDE" &&
-    (!hasPositiveEmsTerm || hasNegatedEmsDispatch)
+    finalEsiLevel === 1 && (!hasPositiveEmsTerm || hasNegatedEmsDispatch)
       ? `URGENT EMS ESCALATION (ESI 1 OVERRIDE): ${extraction.emergencyDispatchScript}`
       : extraction.emergencyDispatchScript;
 

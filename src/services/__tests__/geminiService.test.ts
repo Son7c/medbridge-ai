@@ -197,6 +197,27 @@ describe("analyzeClinicalTriage", () => {
     );
   });
 
+  it("falls back to DEFAULT_GEMINI_MODEL when GEMINI_MODEL and GEMINI_FALLBACK_MODEL match", async () => {
+    process.env.GEMINI_MODEL = "gemini-3.1-flash-lite";
+    process.env.GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite";
+    generateContentMock
+      .mockRejectedValueOnce({ status: 503 })
+      .mockRejectedValueOnce({ status: 503 })
+      .mockResolvedValueOnce({ text: JSON.stringify(makeValidExtraction()) });
+
+    const res = await analyzeClinicalTriage(
+      { rawInput: "Acute ear pain and fever" },
+      undefined,
+      { retryDelayMs: 1 }
+    );
+
+    expect(res.esiLevel).toBe(4);
+    expect(generateContentMock).toHaveBeenCalledTimes(3);
+    expect((generateContentMock.mock.calls[2]?.[0] as { model: string }).model).toBe(
+      DEFAULT_GEMINI_MODEL
+    );
+  });
+
   it("normalizes HTTP 503 when both primary and fallback fail and strips secrets on generic upstream errors", async () => {
     generateContentMock.mockRejectedValue({ status: 503 });
 

@@ -4,8 +4,37 @@ import {
   type VerifiedTriageResponse,
 } from "@/schemas/triage";
 
+interface ApiErrorDetails {
+  readonly formErrors?: readonly string[];
+  readonly fieldErrors?: Readonly<Record<string, readonly string[] | undefined>>;
+}
+
 interface ApiErrorShape {
-  readonly error?: { readonly code?: string; readonly message?: string };
+  readonly error?: {
+    readonly code?: string;
+    readonly message?: string;
+    readonly details?: ApiErrorDetails;
+  };
+}
+
+function extractValidationDetail(errorBody: ApiErrorShape | null): string | undefined {
+  const details = errorBody?.error?.details;
+  if (!details) {
+    return undefined;
+  }
+  const formError = details.formErrors?.find((msg) => msg.trim().length > 0)?.trim();
+  if (formError) {
+    return formError;
+  }
+  if (details.fieldErrors) {
+    for (const messages of Object.values(details.fieldErrors)) {
+      const fieldError = messages?.find((msg) => msg.trim().length > 0)?.trim();
+      if (fieldError) {
+        return fieldError;
+      }
+    }
+  }
+  return undefined;
 }
 
 export interface SubmitTriageResult {
@@ -67,13 +96,17 @@ export async function submitTriageRequest(
       } catch {
         errorBody = null;
       }
+      const parsedReason =
+        response.status === 400
+          ? (extractValidationDetail(errorBody) ?? errorBody?.error?.message)
+          : errorBody?.error?.message;
       return {
         ok: false,
         aborted: false,
         errorMessage: formatApiErrorMessage(
           response.status,
           response.headers.get("Retry-After"),
-          errorBody?.error?.message
+          parsedReason
         ),
       };
     }

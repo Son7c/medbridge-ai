@@ -35,6 +35,7 @@ export function PatientNarrativeField({
 }: PatientNarrativeFieldProps) {
   const narrativeId = useId();
   const narrativeHintId = useId();
+  const narrativeErrorId = useId();
   const speechLangId = useId();
 
   const { isListening, speechLang, setSpeechLang, speechStatus, toggleVoiceInput } =
@@ -112,7 +113,11 @@ export function PatientNarrativeField({
           }
         }}
         aria-invalid={Boolean(activeNarrativeError)}
-        aria-describedby={narrativeHintId}
+        aria-describedby={
+          activeNarrativeError
+            ? `${narrativeErrorId} ${narrativeHintId}`
+            : narrativeHintId
+        }
         placeholder="Describe chief complaint, onset, vitals (e.g. SpO2, BP), medications, or paste discharge text…"
         autoComplete="off"
         required={!hasAttachments}
@@ -133,7 +138,11 @@ export function PatientNarrativeField({
       </div>
 
       {activeNarrativeError && (
-        <p role="alert" className="mt-2 rounded-md border border-[#991B1B]/35 bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#7F1D1D]">
+        <p
+          id={narrativeErrorId}
+          role="alert"
+          className="mt-2 rounded-md border border-[#991B1B]/35 bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#7F1D1D]"
+        >
           {activeNarrativeError}
         </p>
       )}

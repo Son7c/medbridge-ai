@@ -1,10 +1,16 @@
+import "server-only";
+
 import {
   GoogleGenAI,
   ThinkingLevel,
   type Content,
   type Part,
 } from "@google/genai";
+import "server-only";
+
 import { z } from "zod";
+import "server-only";
+
 import {
   ClinicalExtractionSchema,
   type ClinicalExtraction,
@@ -13,7 +19,7 @@ import {
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const DEFAULT_FALLBACK_GEMINI_MODEL = "gemini-3.1-flash-lite";
-export const GEMINI_TIMEOUT_MS = 60_000;
+export const GEMINI_TIMEOUT_MS = 52_000;
 export const DEFAULT_503_RETRY_DELAY_MS = 500;
 
 export interface AnalyzeClinicalTriageOptions {
@@ -80,6 +86,7 @@ Security & Trust Boundaries:
   3 = Urgent, multiple resources likely needed, stable vitals
   4 = Less urgent, one resource likely needed
   5 = Non-urgent, zero resources likely needed
+- Format hospitalHandoffSummary explicitly using labeled SBAR sections: "S: <Situation> B: <Background> A: <Assessment> R: <Recommendation>".
 - Provide a calibrated confidenceScore between 0 and 1 reflecting clinical clarity and completeness of input.`;
 
 function escapeXmlDelimiters(value: string): string {
@@ -201,7 +208,7 @@ function normalizeGeminiError(
   if (isAbortOrTimeoutError(error, timeoutSignal)) {
     return new GeminiServiceError(
       "TIMEOUT",
-      "Clinical AI analysis timed out after 60 seconds. Please retry or contact emergency services (108 / 112) if urgent.",
+      "Clinical AI analysis timed out after 52 seconds. Please retry or contact emergency services (108 / 112) if urgent.",
       504
     );
   }
@@ -220,7 +227,7 @@ function normalizeGeminiError(
 }
 
 /**
- * Invokes the Gemini API with structured JSON schema enforcement and a strict 60-second timeout
+ * Invokes the Gemini API with structured JSON schema enforcement and a strict 52-second timeout
  * to extract a validated `ClinicalExtraction` from multimodal clinical triage input.
  *
  * @param request - Validated triage request payload.
@@ -251,8 +258,12 @@ export async function analyzeClinicalTriage(
   }
 
   const primaryModel = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  const configuredFallback = process.env.GEMINI_FALLBACK_MODEL?.trim();
   const fallbackModel =
-    process.env.GEMINI_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_GEMINI_MODEL;
+    [configuredFallback, DEFAULT_FALLBACK_GEMINI_MODEL, DEFAULT_GEMINI_MODEL].find(
+      (candidate): candidate is string =>
+        Boolean(candidate) && candidate !== primaryModel
+    ) ?? primaryModel;
   const retryDelayMs = options.retryDelayMs ?? DEFAULT_503_RETRY_DELAY_MS;
 
   const ai = getGeminiClient(apiKey);
@@ -278,28 +289,28 @@ export async function analyzeClinicalTriage(
       reject(
         new GeminiServiceError(
           "TIMEOUT",
-          "Clinical AI analysis timed out after 60 seconds. Please retry or contact emergency services (108 / 112) if urgent.",
+          "Clinical AI analysis timed out after 52 seconds. Please retry or contact emergency services (108 / 112) if urgent.",
           504
         )
       );
     }, GEMINI_TIMEOUT_MS);
   });
 
+  let rejectCallerAbort: (() => void) | undefined;
   const callerAbortPromise = callerSignal
     ? new Promise<never>((_resolve, reject) => {
-        callerSignal.addEventListener(
-          "abort",
-          () => {
-            reject(
-              new GeminiServiceError(
-                "CLIENT_ABORTED",
-                "Clinical AI analysis cancelled by client.",
-                499
-              )
-            );
-          },
-          { once: true }
-        );
+        rejectCallerAbort = () => {
+          reject(
+            new GeminiServiceError(
+              "CLIENT_ABORTED",
+              "Clinical AI analysis cancelled by client.",
+              499
+            )
+          );
+        };
+        callerSignal.addEventListener("abort", rejectCallerAbort, {
+          once: true,
+        });
       })
     : null;
 
@@ -382,5 +393,8 @@ export async function analyzeClinicalTriage(
     }
     timeoutController.signal.removeEventListener("abort", forwardTimeoutAbort);
     callerSignal?.removeEventListener("abort", forwardCallerAbort);
+    if (rejectCallerAbort) {
+      callerSignal?.removeEventListener("abort", rejectCallerAbort);
+    }
   }
 }

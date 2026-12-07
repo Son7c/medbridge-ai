@@ -8,13 +8,13 @@ MedBridge AI processes sensitive, unstructured health narratives and clinical me
 
 ### 1. Secret & Credential Isolation
 
-- `GEMINI_API_KEY` is read strictly on the server inside `src/services/geminiService.ts` and never imported by Client Components or exposed in `NEXT_PUBLIC_*` variables.
-- Upstream SDK errors are normalized into sanitized `GeminiServiceError` codes (`CONFIGURATION_ERROR`, `CLIENT_ABORTED`, `TIMEOUT`, `INVALID_RESPONSE`, `UPSTREAM_ERROR`) so API keys, internal URLs, and stack traces never leak to clients.
+- `GEMINI_API_KEY` is read strictly on the server inside `src/services/geminiService.ts` (enforced with the `server-only` package guard) and never imported by Client Components or exposed in `NEXT_PUBLIC_*` variables.
+- Upstream SDK errors are normalized into sanitized `GeminiServiceError` codes (`CONFIGURATION_ERROR`, `CLIENT_ABORTED`, `TIMEOUT`, `INVALID_RESPONSE`, `UPSTREAM_ERROR`) with a `52s` Gemini timeout (`GEMINI_TIMEOUT_MS = 52_000`) providing clean `504` headroom below Next.js `maxDuration = 60`, so API keys, internal URLs, and stack traces never leak to clients.
 - `.gitignore` excludes `.env*` files while keeping `.env.example` as a placeholder-only template.
 
 ### 2. Input Boundary & Binary Attachment Hardening
 
-- **Streaming Body Cap:** `POST /api/triage` validates `Content-Length` upfront and reads request streams incrementally via `ReadableStreamDefaultReader`, cancelling immediately with `413 Payload Too Large` once cumulative UTF-8 bytes exceed `18 MB`—preventing memory exhaustion from chunked requests lacking `Content-Length`.
+- **Strict `Content-Type` & Streaming Body Cap:** `POST /api/triage` rejects non-`application/json` requests upfront with `415 Unsupported Media Type` (`Cache-Control: no-store, private`) to block cross-origin `text/plain` form posts, validates `Content-Length`, and reads request streams incrementally via `ReadableStreamDefaultReader`, cancelling immediately with `413 Payload Too Large` once cumulative UTF-8 bytes exceed `18 MB`.
 - **Strict Zod Validation (`src/schemas/triage.ts`):** Enforces `rawInput` bounds (`<= 8000` chars; `>= 3` chars when no attachments are supplied), attachment count (`<= 3`), strict MIME allowlist (`image/jpeg`, `image/png`, `image/webp`, `audio/webm`, `audio/mp3`, `audio/mpeg`, `application/pdf`), base64 syntax validation, and buffer-free decoded byte-length checks (`<= 4 MB` per file).
 - **Magic-Byte Verification:** Decodes the leading header bytes of every attachment and verifies file signatures (`FF D8 FF` JPEG, `89 50 4E 47 0D 0A 1A 0A` PNG, `RIFF`+`WEBP`, `%PDF-`, `1A 45 DF A3` WebM EBML, `ID3` / MPEG sync for MP3) to block polyglot or MIME-spoofed uploads (e.g., HTML/JS disguised as PNG).
 
@@ -29,7 +29,7 @@ MedBridge AI processes sensitive, unstructured health narratives and clinical me
 
 ### 5. Abuse Prevention, Privacy & HTTP Security Headers
 
-- **Rate Limiting:** Memory-bounded sliding-window rate limiter (`src/lib/rateLimiter.ts`) caps traffic at `15 requests / 60s` per IP (`429` with `Retry-After`) and bounds tracked keys to `2000` with stale pruning.
+- **Rate Limiting:** Memory-bounded sliding-window rate limiter (`src/lib/rateLimiter.ts`) resolves trusted proxy headers (`x-vercel-forwarded-for`, `cf-connecting-ip`, `x-real-ip`) before falling back to the rightmost `x-forwarded-for` hop, caps traffic at `15 requests / 60s` per IP (`429` with `Retry-After`), and bounds tracked keys to `2000` with stale pruning.
 - **No-Store Medical Privacy:** Every response from `/api/triage` and `/api/health` emits `Cache-Control: no-store, private` so clinical payloads are never stored in browser or proxy caches.
 - **Client-Side Hygiene:** No `dangerouslySetInnerHTML`, no external third-party scripts, and intake drafts stay ephemeral in `sessionStorage` (cleared on tab close or form reset).
 - **HTTP Headers (`next.config.ts`):**

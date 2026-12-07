@@ -39,11 +39,11 @@ export function EsiBanner({
             <span>{esiVisual.tierBadge}</span>
           </span>
           <div className="flex items-center gap-2 print:hidden">
-            <a href="tel:108" className="inline-flex min-h-[32px] items-center gap-1 rounded border border-white/90 bg-[#FDFCF9] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#7F1D1D] transition-colors hover:bg-[#FEF2F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-1 focus-visible:ring-offset-[#991B1B]">
+            <a href="tel:108" className="inline-flex min-h-[40px] items-center gap-1 rounded border border-white/90 bg-[#FDFCF9] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#7F1D1D] transition-colors hover:bg-[#FEF2F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-1 focus-visible:ring-offset-[#991B1B] sm:min-h-[34px]">
               <PhoneCall className="h-3 w-3" aria-hidden="true" />
               Call 108
             </a>
-            <a href="tel:112" className="inline-flex min-h-[32px] items-center gap-1 rounded border border-white/90 bg-[#FDFCF9] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#7F1D1D] transition-colors hover:bg-[#FEF2F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-1 focus-visible:ring-offset-[#991B1B]">
+            <a href="tel:112" className="inline-flex min-h-[40px] items-center gap-1 rounded border border-white/90 bg-[#FDFCF9] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#7F1D1D] transition-colors hover:bg-[#FEF2F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-1 focus-visible:ring-offset-[#991B1B] sm:min-h-[34px]">
               <PhoneCall className="h-3 w-3" aria-hidden="true" />
               Call 112
             </a>

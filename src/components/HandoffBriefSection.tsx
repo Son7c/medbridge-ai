@@ -17,16 +17,30 @@ const SBAR_LABELS: Record<"S" | "B" | "A" | "R", string> = {
   R: "Recommendation",
 };
 
+const SBAR_PREFIX_TO_CODE: Readonly<Record<string, "S" | "B" | "A" | "R">> = {
+  s: "S",
+  situation: "S",
+  b: "B",
+  background: "B",
+  a: "A",
+  assessment: "A",
+  r: "R",
+  recommendation: "R",
+};
+
 function parseSbarSections(summary: string): SbarSection[] | null {
   const matches = Array.from(
-    summary.matchAll(/(?:^|\s)([SBAR]):\s*([\s\S]*?)(?=(?:\s[SBAR]:\s)|$)/g)
+    summary.matchAll(
+      /(?:^|\s)([Ss]ituation|[Bb]ackground|[Aa]ssessment|[Rr]ecommendation|[SBAR]):\s*([\s\S]*?)(?=(?:\s(?:[Ss]ituation|[Bb]ackground|[Aa]ssessment|[Rr]ecommendation|[SBAR]):\s)|$)/g
+    )
   );
   if (matches.length < 2) {
     return null;
   }
   const sections: SbarSection[] = [];
   for (const match of matches) {
-    const code = match[1] as "S" | "B" | "A" | "R" | undefined;
+    const prefix = match[1]?.toLowerCase();
+    const code = prefix ? SBAR_PREFIX_TO_CODE[prefix] : undefined;
     const content = match[2]?.trim();
     if (code && content) {
       sections.push({ code, title: SBAR_LABELS[code], content });
@@ -147,9 +161,9 @@ export function HandoffBriefSection({
       {handoffView === "sbar" ? (
         sbarSections ? (
           <dl className="mt-3.5 divide-y divide-[#D6D1C7] rounded-md border border-[#D6D1C7] bg-[#F6F4EF]">
-            {sbarSections.map((item) => (
+            {sbarSections.map((item, idx) => (
               <div
-                key={`${item.code}-${item.title}`}
+                key={`${item.code}-${idx}`}
                 className="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-12 sm:gap-3"
               >
                 <dt className="font-mono text-xs font-semibold text-[#0F766E] sm:col-span-3">

@@ -97,8 +97,12 @@ export function useVoiceDictation(
         if (chunks.length > 0) {
           const addition = chunks.join(" ");
           const current = latestRawInputRef.current.trimEnd();
-          const combined = current ? `${current} ${addition}` : addition;
-          onAppendTranscript(combined.slice(0, MAX_RAW_INPUT_LENGTH));
+          const combined = (current ? `${current} ${addition}` : addition).slice(
+            0,
+            MAX_RAW_INPUT_LENGTH
+          );
+          latestRawInputRef.current = combined;
+          onAppendTranscript(combined);
         }
       };
 
