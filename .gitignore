@@ -50,4 +50,5 @@ next-env.d.ts
 .agents/
 .gemini/
 .impeccable/
+AGENTS.md
 skills-lock.json

@@ -135,7 +135,7 @@ const CHEST_PAIN_PATTERN =
 const CARDIAC_ACCOMPANYING_PATTERN =
   /\b(?:sweat(?:ing)?|cold sweats?|diaphoresis|clammy|radiat(?:ing|es)?|left arm|jaw pain|shortness of breath|nausea|vomiting)\b/i;
 const CARDIAC_ARREST_PATTERN =
-  /\b(?:cardiac arrest|no pulse|pulseless|not breathing|stopped breathing)\b/i;
+  /\b(?:cardiac arrest|no pulse|pulseless|no breathing|not breathing|stopped breathing|no respiration)\b/i;
 
 const STROKE_FAST_PATTERN =
   /\b(?:facial droop|face drooping|arm weakness|arm drift|unilateral weakness|slurred speech|difficulty speaking|aphasia|sudden vision loss|hemiparesis)\b/i;
@@ -253,11 +253,11 @@ const ACTION_CONTRAINDICATION_PATTERN =
   /\b(?:do not|don't|avoid|hold|withhold|stop|discontinue|never\s+(?:give|administer|take)|contraindicated)\b/i;
 
 const NEGATED_CLINICAL_CLAUSE_PATTERN =
-  /\b(?:denies|denied|without|negative\s+for|ruled\s+out|absent|no(?!\s+pulse\b))\s+[^.;|\n]+/gi;
+  /\b(?:denies|denied|without|negative\s+for|ruled\s+out|absent|no(?!\s+(?:pulse|breathing|respiration|heartbeat|response)\b))\b[\s\S]*?(?=[.,;|\n]|$|\b(?:but|however|yet|now|currently|presents|complains|experiencing|developed|with|spo2)\b)/gi;
 
 function extractAffirmativeActionClauses(instruction: string): string {
   return instruction
-    .split(/[.;]+/)
+    .split(/[.;,]+|\b(?:but|however|instead)\b/i)
     .map((clause) => clause.trim())
     .filter(
       (clause) =>
@@ -411,15 +411,42 @@ export function verifyClinicalTriage(
     }
   }
 
+  const baseActions = extraction.immediateActions.map((action) => ({
+    ...action,
+  }));
+
+  const normalizedActions =
+    status === "CRITICAL_OVERRIDE"
+      ? [
+          {
+            step: 1,
+            instruction:
+              "CALL 108 / 112 IMMEDIATELY — Life-threatening clinical red flag detected by deterministic safety verification. Do not delay emergency medical care.",
+            urgency: "IMMEDIATE" as const,
+          },
+          ...baseActions,
+        ].map((action, index) => ({
+          ...action,
+          step: index + 1,
+        }))
+      : baseActions;
+
+  const normalizedDispatchScript =
+    status === "CRITICAL_OVERRIDE" &&
+    !/\b(?:108|112|ambulance|ems|emergency)\b/i.test(
+      extraction.emergencyDispatchScript
+    )
+      ? `URGENT EMS ESCALATION (ESI 1 OVERRIDE): ${extraction.emergencyDispatchScript}`
+      : extraction.emergencyDispatchScript;
+
   return {
     ...extraction,
     symptoms: [...extraction.symptoms],
     extractedMedications: [...extraction.extractedMedications],
     extractedAllergies: [...extraction.extractedAllergies],
     vitalRedFlags: [...extraction.vitalRedFlags],
-    immediateActions: extraction.immediateActions.map((action) => ({
-      ...action,
-    })),
+    immediateActions: normalizedActions,
+    emergencyDispatchScript: normalizedDispatchScript,
     esiLevel: finalEsiLevel,
     verification: {
       status,

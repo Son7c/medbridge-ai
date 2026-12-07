@@ -240,7 +240,7 @@ describe("verifyClinicalTriage", () => {
     ).toBe(true);
   });
 
-  it("ignores negated red-flag phrases while still escalating critical negative vitals like no pulse or cannot breathe", () => {
+  it("ignores negated red-flag phrases while still escalating critical negative vitals and comma-separated emergencies", () => {
     const negatedResult = verifyClinicalTriage(
       makeBaseExtraction({
         esiLevel: 4,
@@ -249,13 +249,59 @@ describe("verifyClinicalTriage", () => {
       }),
       makeBaseRequest({
         rawInput:
-          "Follow-up visit for knee arthritis. Denies chest pain, sweating, facial droop, or slurred speech. No bleeding.",
+          "Follow-up visit for knee arthritis. Denies chest pain and sweating. No facial droop. No bleeding.",
       })
     );
 
     expect(negatedResult.esiLevel).toBe(4);
     expect(negatedResult.verification.status).toBe("VERIFIED");
     expect(negatedResult.verification.redFlagOverrides).toEqual([]);
+
+    const commaSeparatedCritical = verifyClinicalTriage(
+      makeBaseExtraction({
+        esiLevel: 3,
+        symptoms: ["chest pain", "arm radiation"],
+        vitalRedFlags: ["SpO2 85%"],
+        immediateActions: [
+          {
+            step: 1,
+            instruction: "Monitor comfortably and check pain scale.",
+            urgency: "STANDARD",
+          },
+        ],
+        emergencyDispatchScript: "Stable chest discomfort; clinic review suggested.",
+      }),
+      makeBaseRequest({
+        rawInput:
+          "58M, no known allergies, sudden crushing chest pain radiating to left arm and SpO2 85%",
+      })
+    );
+
+    expect(commaSeparatedCritical.esiLevel).toBe(1);
+    expect(commaSeparatedCritical.verification.status).toBe("CRITICAL_OVERRIDE");
+    expect(commaSeparatedCritical.immediateActions[0]).toEqual({
+      step: 1,
+      instruction:
+        "CALL 108 / 112 IMMEDIATELY — Life-threatening clinical red flag detected by deterministic safety verification. Do not delay emergency medical care.",
+      urgency: "IMMEDIATE",
+    });
+    expect(commaSeparatedCritical.immediateActions[1]?.step).toBe(2);
+    expect(commaSeparatedCritical.emergencyDispatchScript).toMatch(
+      /^URGENT EMS ESCALATION \(ESI 1 OVERRIDE\): /
+    );
+
+    const noBreathingResult = verifyClinicalTriage(
+      makeBaseExtraction({
+        esiLevel: 3,
+        symptoms: ["no breathing"],
+      }),
+      makeBaseRequest({
+        rawInput: "Patient collapsed at home, no breathing observed",
+      })
+    );
+
+    expect(noBreathingResult.esiLevel).toBe(1);
+    expect(noBreathingResult.verification.status).toBe("CRITICAL_OVERRIDE");
 
     const pulselessResult = verifyClinicalTriage(
       makeBaseExtraction({
@@ -271,7 +317,7 @@ describe("verifyClinicalTriage", () => {
     expect(pulselessResult.verification.status).toBe("CRITICAL_OVERRIDE");
   });
 
-  it("does not misflag protective contraindication instructions as unsafe allergy conflicts", () => {
+  it("does not misflag protective contraindications while still catching mixed affirmative NSAID recommendations", () => {
     const extraction = makeBaseExtraction({
       extractedMedications: ["Paracetamol 500mg"],
       immediateActions: [
@@ -294,5 +340,29 @@ describe("verifyClinicalTriage", () => {
 
     expect(result.verification.allergyConflicts).toEqual([]);
     expect(result.verification.status).toBe("VERIFIED");
+
+    const mixedResult = verifyClinicalTriage(
+      makeBaseExtraction({
+        extractedMedications: [],
+        immediateActions: [
+          {
+            step: 1,
+            instruction: "Avoid Aspirin, give Ibuprofen instead",
+            urgency: "STANDARD",
+          },
+        ],
+      }),
+      makeBaseRequest({
+        rawInput: "Joint swelling and fever",
+        patientContext: { knownAllergies: ["NSAIDs"] },
+      })
+    );
+
+    expect(mixedResult.verification.status).toBe("FLAGGED_FOR_REVIEW");
+    expect(
+      mixedResult.verification.allergyConflicts.some((conflict) =>
+        /ibuprofen/i.test(conflict)
+      )
+    ).toBe(true);
   });
 });

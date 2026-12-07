@@ -56,4 +56,16 @@ describe("rateLimiter", () => {
     expect(checkRateLimit("198.51.100.3").allowed).toBe(true);
     expect(checkRateLimit("198.51.100.1").allowed).toBe(true);
   });
+
+  it("normalizes blank keys to anonymous and bounds total tracked keys to 2000", () => {
+    const anon = checkRateLimit("   ");
+    expect(anon.allowed).toBe(true);
+    expect(anon.remaining).toBe(14);
+
+    for (let i = 0; i < 2005; i += 1) {
+      expect(checkRateLimit(`client-ip-${i}`).allowed).toBe(true);
+    }
+    // Evicted key restarts cleanly with full allowance
+    expect(checkRateLimit("client-ip-0").remaining).toBe(14);
+  });
 });

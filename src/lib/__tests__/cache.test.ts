@@ -86,15 +86,41 @@ describe("triage cache", () => {
     expect(getCachedTriage(req)).toBeNull();
   });
 
-  it("bounds cache size to 50 entries by evicting the oldest entry", () => {
-    for (let i = 0; i < 51; i += 1) {
+  it("bounds cache size to 50 entries by evicting the least-recently-used entry", () => {
+    for (let i = 0; i < 50; i += 1) {
       setCachedTriage(
         makeRequest(`Symptom case number ${i}`),
         makeResponse(`Complaint ${i}`)
       );
     }
 
-    expect(getCachedTriage(makeRequest("Symptom case number 0"))).toBeNull();
+    // Touch entry 0 so entry 1 becomes least recently used, then overwrite entry 0
+    expect(getCachedTriage(makeRequest("Symptom case number 0"))).not.toBeNull();
+    setCachedTriage(
+      makeRequest("Symptom case number 0"),
+      makeResponse("Complaint 0 updated")
+    );
+
+    // Adding entry 50 should now evict entry 1 while retaining entry 0
+    setCachedTriage(
+      makeRequest("Symptom case number 50"),
+      makeResponse("Complaint 50")
+    );
+
+    expect(getCachedTriage(makeRequest("Symptom case number 1"))).toBeNull();
+    expect(getCachedTriage(makeRequest("Symptom case number 0"))?.chiefComplaint).toBe(
+      "Complaint 0 updated"
+    );
     expect(getCachedTriage(makeRequest("Symptom case number 50"))).not.toBeNull();
+  });
+
+  it("evicts expired entries during writes and rejects stale reads after TTL", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-06T10:00:00.000Z"));
+    setCachedTriage(makeRequest("Old entry"), makeResponse("Old"));
+    vi.advanceTimersByTime(6 * 60 * 1000);
+    setCachedTriage(makeRequest("Fresh entry"), makeResponse("Fresh"));
+    expect(getCachedTriage(makeRequest("Old entry"))).toBeNull();
+    expect(getCachedTriage(makeRequest("Fresh entry"))).not.toBeNull();
   });
 });

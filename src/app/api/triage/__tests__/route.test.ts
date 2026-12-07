@@ -67,6 +67,7 @@ describe("GET /api/health", () => {
   it("returns 200 with service status payload", async () => {
     const res = await healthGet();
     expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store, private");
     const json = (await res.json()) as {
       status: string;
       service: string;
@@ -231,7 +232,10 @@ describe("POST /api/triage", () => {
       text: JSON.stringify(makeExtraction()),
     });
 
-    const sampleBase64 = Buffer.from("prescription-scan").toString("base64");
+    const sampleBase64 = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from("prescription-scan"),
+    ]).toString("base64");
     const res = await triagePost(
       makeJsonRequest({
         rawInput: "Attached prescription image and mild cough",
@@ -286,16 +290,94 @@ describe("POST /api/triage", () => {
     expect(json.error.code).toBe("CONFIGURATION_ERROR");
   });
 
-  it("returns 413 Payload Too Large when Content-Length exceeds the 18 MB body guard", async () => {
-    const res = await triagePost(
+  it("returns 413 Payload Too Large when Content-Length exceeds 18 MB or streaming body overflows without Content-Length, and sets Cache-Control: no-store, private", async () => {
+    const contentLengthRes = await triagePost(
       makeJsonRequest(
         { rawInput: "Short note" },
         { "content-length": String(20 * 1024 * 1024) }
       )
     );
-    expect(res.status).toBe(413);
-    const json = (await res.json()) as { error: { code: string } };
+    expect(contentLengthRes.status).toBe(413);
+    expect(contentLengthRes.headers.get("Cache-Control")).toBe(
+      "no-store, private"
+    );
+    const json = (await contentLengthRes.json()) as { error: { code: string } };
     expect(json.error.code).toBe("PAYLOAD_TOO_LARGE");
+
+    // Streaming chunked request with no Content-Length header
+    const chunk = new Uint8Array(6 * 1024 * 1024).fill(97); // 6 MB 'a'
+    let emitted = 0;
+    const oversizedStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (emitted < 4) {
+          emitted += 1;
+          controller.enqueue(chunk);
+        } else {
+          controller.close();
+        }
+      },
+    });
+    const streamReq = new NextRequest("http://localhost:3000/api/triage", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-forwarded-for": "203.0.113.42",
+      },
+      body: oversizedStream,
+      duplex: "half",
+    } as unknown as ConstructorParameters<typeof NextRequest>[1]);
+
+    const streamRes = await triagePost(streamReq);
+    expect(streamRes.status).toBe(413);
+    expect(streamRes.headers.get("Cache-Control")).toBe("no-store, private");
+    expect(emitted).toBeLessThanOrEqual(4);
     expect(generateContentMock).not.toHaveBeenCalled();
+  });
+
+  it("supports x-real-ip rate-limit bucketing when x-forwarded-for is absent and parses bodyless fallback", async () => {
+    generateContentMock.mockResolvedValueOnce({
+      text: JSON.stringify(makeExtraction()),
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/triage", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-real-ip": "192.0.2.99",
+      },
+      body: JSON.stringify({ rawInput: "Mild sinus headache since morning" }),
+    });
+
+    const res = await triagePost(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store, private");
+    expect(res.headers.get("X-RateLimit-Remaining")).toBe("14");
+  });
+
+  it("returns 499 CLIENT_ABORTED when request signal aborts mid-analysis", async () => {
+    const abortController = new AbortController();
+    generateContentMock.mockImplementationOnce(
+      ({ config }: { config?: { abortSignal?: AbortSignal } }) =>
+        new Promise((_resolve, reject) => {
+          config?.abortSignal?.addEventListener("abort", () => {
+            const err = new Error("Aborted");
+            err.name = "AbortError";
+            reject(err);
+          });
+        })
+    );
+
+    const req = new NextRequest("http://localhost:3000/api/triage", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.88" },
+      body: JSON.stringify({ rawInput: "Acute chest discomfort" }),
+      signal: abortController.signal,
+    });
+
+    const pending = triagePost(req);
+    abortController.abort();
+    const res = await pending;
+    expect(res.status).toBe(499);
+    expect(res.headers.get("Cache-Control")).toBe("no-store, private");
   });
 });

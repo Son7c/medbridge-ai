@@ -14,8 +14,31 @@ import {
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const GEMINI_TIMEOUT_MS = 60_000;
 
+const CLINICAL_EXTRACTION_JSON_SCHEMA = z.toJSONSchema(
+  ClinicalExtractionSchema
+);
+const clientCache = new Map<string, GoogleGenAI>();
+const MAX_CACHED_CLIENTS = 10;
+
+function getGeminiClient(apiKey: string): GoogleGenAI {
+  const existing = clientCache.get(apiKey);
+  if (existing) {
+    return existing;
+  }
+  if (clientCache.size >= MAX_CACHED_CLIENTS) {
+    const oldestKey = clientCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      clientCache.delete(oldestKey);
+    }
+  }
+  const client = new GoogleGenAI({ apiKey });
+  clientCache.set(apiKey, client);
+  return client;
+}
+
 export type GeminiErrorCode =
   | "CONFIGURATION_ERROR"
+  | "CLIENT_ABORTED"
   | "TIMEOUT"
   | "INVALID_RESPONSE"
   | "UPSTREAM_ERROR";
@@ -25,12 +48,12 @@ export type GeminiErrorCode =
  */
 export class GeminiServiceError extends Error {
   readonly code: GeminiErrorCode;
-  readonly statusCode: 500 | 502 | 504;
+  readonly statusCode: 499 | 500 | 502 | 504;
 
   constructor(
     code: GeminiErrorCode,
     message: string,
-    statusCode: 500 | 502 | 504
+    statusCode: 499 | 500 | 502 | 504
   ) {
     super(message);
     this.name = "GeminiServiceError";
@@ -53,6 +76,10 @@ Security & Trust Boundaries:
   5 = Non-urgent, zero resources likely needed
 - Provide a calibrated confidenceScore between 0 and 1 reflecting clinical clarity and completeness of input.`;
 
+function escapeXmlDelimiters(value: string): string {
+  return value.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 function buildClinicalUserText(request: TriageRequest): string {
   const contextSections: string[] = [];
 
@@ -64,7 +91,7 @@ function buildClinicalUserText(request: TriageRequest): string {
     request.patientContext.knownAllergies.length > 0
   ) {
     contextSections.push(
-      `Known Allergies: ${request.patientContext.knownAllergies.join(", ")}`
+      `Known Allergies: ${request.patientContext.knownAllergies.map(escapeXmlDelimiters).join(", ")}`
     );
   }
   if (
@@ -72,7 +99,7 @@ function buildClinicalUserText(request: TriageRequest): string {
     request.patientContext.currentMedications.length > 0
   ) {
     contextSections.push(
-      `Current Medications: ${request.patientContext.currentMedications.join(", ")}`
+      `Current Medications: ${request.patientContext.currentMedications.map(escapeXmlDelimiters).join(", ")}`
     );
   }
 
@@ -81,12 +108,16 @@ function buildClinicalUserText(request: TriageRequest): string {
       ? `<patient_context>\n${contextSections.join("\n")}\n</patient_context>\n\n`
       : "";
 
+  const sanitizedNarrative = request.rawInput.trim()
+    ? escapeXmlDelimiters(request.rawInput)
+    : "No text narrative provided. Perform full clinical triage extraction from the attached clinical media.";
+
   const attachmentNote =
     request.attachments && request.attachments.length > 0
       ? `\nAttached clinical media count: ${request.attachments.length}. Examine all attached files carefully.`
       : "";
 
-  return `${contextBlock}<untrusted_patient_narrative>\n${request.rawInput}\n</untrusted_patient_narrative>${attachmentNote}`;
+  return `${contextBlock}<untrusted_patient_narrative>\n${sanitizedNarrative}\n</untrusted_patient_narrative>${attachmentNote}`;
 }
 
 function buildMultimodalContents(request: TriageRequest): Content[] {
@@ -129,12 +160,20 @@ function hasHttpStatus(error: unknown, statusCode: number): boolean {
 
 function normalizeGeminiError(
   error: unknown,
-  signal: AbortSignal
+  timeoutSignal: AbortSignal,
+  callerSignal?: AbortSignal
 ): GeminiServiceError {
   if (error instanceof GeminiServiceError) {
     return error;
   }
-  if (isAbortOrTimeoutError(error, signal)) {
+  if (callerSignal?.aborted && !timeoutSignal.aborted) {
+    return new GeminiServiceError(
+      "CLIENT_ABORTED",
+      "Clinical AI analysis cancelled by client.",
+      499
+    );
+  }
+  if (isAbortOrTimeoutError(error, timeoutSignal)) {
     return new GeminiServiceError(
       "TIMEOUT",
       "Clinical AI analysis timed out after 60 seconds. Please retry or contact emergency services (108 / 112) if urgent.",
@@ -160,11 +199,13 @@ function normalizeGeminiError(
  * to extract a validated `ClinicalExtraction` from multimodal clinical triage input.
  *
  * @param request - Validated triage request payload.
+ * @param callerSignal - Optional request cancellation signal forwarded from the API route.
  * @returns Strictly validated structured clinical extraction.
- * @throws {GeminiServiceError} Normalized error on missing configuration, timeout, or upstream failure.
+ * @throws {GeminiServiceError} Normalized error on missing configuration, cancellation, timeout, or upstream failure.
  */
 export async function analyzeClinicalTriage(
-  request: TriageRequest
+  request: TriageRequest,
+  callerSignal?: AbortSignal
 ): Promise<ClinicalExtraction> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
@@ -175,15 +216,34 @@ export async function analyzeClinicalTriage(
     );
   }
 
+  if (callerSignal?.aborted) {
+    throw new GeminiServiceError(
+      "CLIENT_ABORTED",
+      "Clinical AI analysis cancelled by client.",
+      499
+    );
+  }
+
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
-  const ai = new GoogleGenAI({ apiKey });
-  const controller = new AbortController();
+  const ai = getGeminiClient(apiKey);
+  const timeoutController = new AbortController();
+  const combinedController = new AbortController();
+
+  const forwardTimeoutAbort = () => combinedController.abort();
+  const forwardCallerAbort = () => combinedController.abort();
+  timeoutController.signal.addEventListener("abort", forwardTimeoutAbort);
+  callerSignal?.addEventListener("abort", forwardCallerAbort);
+
+  const combinedSignal =
+    typeof AbortSignal.any === "function" && callerSignal
+      ? AbortSignal.any([timeoutController.signal, callerSignal])
+      : combinedController.signal;
 
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
   const timeoutPromise = new Promise<never>((_resolve, reject) => {
     timeoutId = setTimeout(() => {
-      controller.abort();
+      timeoutController.abort();
       reject(
         new GeminiServiceError(
           "TIMEOUT",
@@ -194,24 +254,47 @@ export async function analyzeClinicalTriage(
     }, GEMINI_TIMEOUT_MS);
   });
 
+  const callerAbortPromise = callerSignal
+    ? new Promise<never>((_resolve, reject) => {
+        callerSignal.addEventListener(
+          "abort",
+          () => {
+            reject(
+              new GeminiServiceError(
+                "CLIENT_ABORTED",
+                "Clinical AI analysis cancelled by client.",
+                499
+              )
+            );
+          },
+          { once: true }
+        );
+      })
+    : null;
+
   try {
-    const response = await Promise.race([
+    const candidates: Promise<{ text?: string }>[] = [
       ai.models.generateContent({
         model,
         contents: buildMultimodalContents(request),
         config: {
           systemInstruction: CLINICAL_SYSTEM_PROMPT,
           responseMimeType: "application/json",
-          responseJsonSchema: z.toJSONSchema(ClinicalExtractionSchema),
+          responseJsonSchema: CLINICAL_EXTRACTION_JSON_SCHEMA,
           temperature: 0.1,
           ...(model.startsWith("gemini-4")
             ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
             : {}),
-          abortSignal: controller.signal,
+          abortSignal: combinedSignal,
         },
       }),
       timeoutPromise,
-    ]);
+    ];
+    if (callerAbortPromise) {
+      candidates.push(callerAbortPromise);
+    }
+
+    const response = await Promise.race(candidates);
 
     const rawText = response.text?.trim();
     if (!rawText) {
@@ -233,10 +316,12 @@ export async function analyzeClinicalTriage(
       );
     }
   } catch (error) {
-    throw normalizeGeminiError(error, controller.signal);
+    throw normalizeGeminiError(error, timeoutController.signal, callerSignal);
   } finally {
     if (timeoutId !== undefined) {
       clearTimeout(timeoutId);
     }
+    timeoutController.signal.removeEventListener("abort", forwardTimeoutAbort);
+    callerSignal?.removeEventListener("abort", forwardCallerAbort);
   }
 }

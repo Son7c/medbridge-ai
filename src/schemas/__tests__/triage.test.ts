@@ -5,6 +5,29 @@ import {
   VerifiedTriageResponseSchema,
 } from "@/schemas/triage";
 
+const JPEG_BASE64 = Buffer.concat([
+  Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  Buffer.from("clinical-note-image"),
+]).toString("base64");
+
+const PNG_BASE64 = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.from("png-clinical-data"),
+]).toString("base64");
+
+const PDF_BASE64 = Buffer.from("%PDF-1.7\nclinical-summary").toString(
+  "base64"
+);
+
+const WEBP_HEADER = Buffer.from([
+  0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+]);
+
+const MP3_ID3_BASE64 = Buffer.concat([
+  Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00]),
+  Buffer.from("audio-sample"),
+]).toString("base64");
+
 describe("TriageRequestSchema", () => {
   it("accepts a valid minimal triage request and trims rawInput", () => {
     const result = TriageRequestSchema.safeParse({
@@ -20,18 +43,22 @@ describe("TriageRequestSchema", () => {
   });
 
   it("accepts valid attachments and patientContext", () => {
-    const sampleBase64 = Buffer.from("clinical-note-image").toString("base64");
     const result = TriageRequestSchema.safeParse({
       rawInput: "Fever and rash after taking prescribed medication",
       attachments: [
         {
           mimeType: "image/jpeg",
-          base64Data: sampleBase64,
+          base64Data: JPEG_BASE64,
           fileName: "rash.jpg",
         },
         {
           mimeType: "application/pdf",
-          base64Data: sampleBase64,
+          base64Data: PDF_BASE64,
+        },
+        {
+          mimeType: "audio/mpeg",
+          base64Data: MP3_ID3_BASE64,
+          fileName: "voice.mp3",
         },
       ],
       patientContext: {
@@ -44,7 +71,22 @@ describe("TriageRequestSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("rejects empty or whitespace-only rawInput and inputs under 3 chars", () => {
+  it("allows empty rawInput when at least one valid attachment is provided", () => {
+    const result = TriageRequestSchema.safeParse({
+      rawInput: "",
+      attachments: [
+        {
+          mimeType: "image/png",
+          base64Data: PNG_BASE64,
+          fileName: "rx.png",
+        },
+      ],
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects empty or whitespace-only rawInput and inputs under 3 chars when no attachments exist", () => {
     expect(TriageRequestSchema.safeParse({ rawInput: "" }).success).toBe(false);
     expect(TriageRequestSchema.safeParse({ rawInput: "   " }).success).toBe(
       false
@@ -61,8 +103,8 @@ describe("TriageRequestSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects disallowed attachment MIME types", () => {
-    const sampleBase64 = Buffer.from("<script>alert(1)</script>").toString(
+  it("rejects disallowed attachment MIME types and magic-byte mismatches", () => {
+    const htmlBase64 = Buffer.from("<script>alert(1)</script>").toString(
       "base64"
     );
     const result = TriageRequestSchema.safeParse({
@@ -70,24 +112,58 @@ describe("TriageRequestSchema", () => {
       attachments: [
         {
           mimeType: "text/html",
-          base64Data: sampleBase64,
+          base64Data: htmlBase64,
           fileName: "payload.html",
         },
       ],
     });
 
     expect(result.success).toBe(false);
+
+    const disguisedResult = TriageRequestSchema.safeParse({
+      rawInput: "Attached disguised HTML as PNG",
+      attachments: [
+        {
+          mimeType: "image/png",
+          base64Data: htmlBase64,
+          fileName: "fake.png",
+        },
+      ],
+    });
+
+    expect(disguisedResult.success).toBe(false);
+
+    // WebM EBML header & raw MP3 MPEG frame sync pass; RIFF-without-WEBP fails
+    const webmBase64 = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f]).toString("base64");
+    const mp3FrameSyncBase64 = Buffer.from([0xff, 0xfb, 0x90, 0x64]).toString("base64");
+    const badWebpBase64 = Buffer.from("RIFF1234AVI ").toString("base64");
+
+    expect(
+      TriageRequestSchema.safeParse({
+        rawInput: "Audio clip and WebM recording",
+        attachments: [
+          { mimeType: "audio/webm", base64Data: webmBase64 },
+          { mimeType: "audio/mp3", base64Data: mp3FrameSyncBase64 },
+        ],
+      }).success
+    ).toBe(true);
+
+    expect(
+      TriageRequestSchema.safeParse({
+        rawInput: "Fake WebP file",
+        attachments: [{ mimeType: "image/webp", base64Data: badWebpBase64 }],
+      }).success
+    ).toBe(false);
   });
 
   it("rejects more than 3 attachments", () => {
-    const sampleBase64 = Buffer.from("ok").toString("base64");
     const result = TriageRequestSchema.safeParse({
       rawInput: "Multiple attachments provided",
       attachments: [
-        { mimeType: "image/png", base64Data: sampleBase64 },
-        { mimeType: "image/png", base64Data: sampleBase64 },
-        { mimeType: "image/png", base64Data: sampleBase64 },
-        { mimeType: "image/png", base64Data: sampleBase64 },
+        { mimeType: "image/png", base64Data: PNG_BASE64 },
+        { mimeType: "image/png", base64Data: PNG_BASE64 },
+        { mimeType: "image/png", base64Data: PNG_BASE64 },
+        { mimeType: "image/png", base64Data: PNG_BASE64 },
       ],
     });
 
@@ -95,20 +171,32 @@ describe("TriageRequestSchema", () => {
   });
 
   it("accepts attachments up to 4 MB and rejects attachments over 4 MB", () => {
-    const exactFourMb = Buffer.alloc(4 * 1024 * 1024, 1).toString("base64");
-    const overFourMb = Buffer.alloc(4 * 1024 * 1024 + 1, 1).toString("base64");
+    const exactFourMbBuffer = Buffer.alloc(4 * 1024 * 1024, 1);
+    WEBP_HEADER.copy(exactFourMbBuffer, 0);
+    const overFourMbBuffer = Buffer.alloc(4 * 1024 * 1024 + 1, 1);
+    WEBP_HEADER.copy(overFourMbBuffer, 0);
 
     expect(
       TriageRequestSchema.safeParse({
         rawInput: "Valid 4MB file",
-        attachments: [{ mimeType: "image/webp", base64Data: exactFourMb }],
+        attachments: [
+          {
+            mimeType: "image/webp",
+            base64Data: exactFourMbBuffer.toString("base64"),
+          },
+        ],
       }).success
     ).toBe(true);
 
     expect(
       TriageRequestSchema.safeParse({
         rawInput: "Oversized >4MB file",
-        attachments: [{ mimeType: "image/webp", base64Data: overFourMb }],
+        attachments: [
+          {
+            mimeType: "image/webp",
+            base64Data: overFourMbBuffer.toString("base64"),
+          },
+        ],
       }).success
     ).toBe(false);
   });

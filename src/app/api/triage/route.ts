@@ -14,6 +14,76 @@ import {
 export const maxDuration = 60;
 export const MAX_REQUEST_BODY_BYTES = 18 * 1024 * 1024; // ~3 x 4 MB base64 + metadata overhead
 
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, private",
+} as const;
+
+function jsonNoStore(
+  body: unknown,
+  init: { readonly status: number; readonly headers?: Record<string, string> }
+): NextResponse {
+  return NextResponse.json(body, {
+    status: init.status,
+    headers: {
+      ...NO_STORE_HEADERS,
+      ...(init.headers ?? {}),
+    },
+  });
+}
+
+async function readBoundedBodyText(
+  request: NextRequest
+): Promise<{ readonly ok: true; readonly text: string } | { readonly ok: false; readonly reason: "TOO_LARGE" | "READ_ERROR" }> {
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declaredBytes = Number.parseInt(contentLengthHeader, 10);
+    if (
+      Number.isFinite(declaredBytes) &&
+      declaredBytes > MAX_REQUEST_BODY_BYTES
+    ) {
+      return { ok: false, reason: "TOO_LARGE" };
+    }
+  }
+
+  if (!request.body) {
+    try {
+      const text = await request.text();
+      if (Buffer.byteLength(text, "utf8") > MAX_REQUEST_BODY_BYTES) {
+        return { ok: false, reason: "TOO_LARGE" };
+      }
+      return { ok: true, text };
+    } catch {
+      return { ok: false, reason: "READ_ERROR" };
+    }
+  }
+
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const parts: string[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_REQUEST_BODY_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          return { ok: false, reason: "TOO_LARGE" };
+        }
+        parts.push(decoder.decode(value, { stream: true }));
+      }
+    }
+    parts.push(decoder.decode());
+    return { ok: true, text: parts.join("") };
+  } catch {
+    return { ok: false, reason: "READ_ERROR" };
+  }
+}
+
 function extractClientIp(request: NextRequest): string {
   const forwardedFor = request.headers.get("x-forwarded-for");
   if (forwardedFor) {
@@ -36,7 +106,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const rateLimit = checkRateLimit(clientIp);
 
   if (!rateLimit.allowed) {
-    return NextResponse.json(
+    return jsonNoStore(
       {
         error: {
           code: "RATE_LIMIT_EXCEEDED",
@@ -54,11 +124,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const contentLengthHeader = request.headers.get("content-length");
-  if (contentLengthHeader) {
-    const declaredBytes = Number.parseInt(contentLengthHeader, 10);
-    if (Number.isFinite(declaredBytes) && declaredBytes > MAX_REQUEST_BODY_BYTES) {
-      return NextResponse.json(
+  const bodyResult = await readBoundedBodyText(request);
+  if (!bodyResult.ok) {
+    if (bodyResult.reason === "TOO_LARGE") {
+      return jsonNoStore(
         {
           error: {
             code: "PAYLOAD_TOO_LARGE",
@@ -68,25 +137,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: 413 }
       );
     }
+    return jsonNoStore(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 }
+    );
   }
 
   let rawBody: unknown;
   try {
-    const rawText = await request.text();
-    if (Buffer.byteLength(rawText, "utf8") > MAX_REQUEST_BODY_BYTES) {
-      return NextResponse.json(
-        {
-          error: {
-            code: "PAYLOAD_TOO_LARGE",
-            message: "Request body exceeds the maximum allowed payload size.",
-          },
-        },
-        { status: 413 }
-      );
-    }
-    rawBody = JSON.parse(rawText) as unknown;
+    rawBody = JSON.parse(bodyResult.text) as unknown;
   } catch {
-    return NextResponse.json(
+    return jsonNoStore(
       {
         error: {
           code: "INVALID_JSON",
@@ -99,7 +165,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const parsedRequest = TriageRequestSchema.safeParse(rawBody);
   if (!parsedRequest.success) {
-    return NextResponse.json(
+    return jsonNoStore(
       {
         error: {
           code: "VALIDATION_ERROR",
@@ -114,7 +180,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const validatedRequest = parsedRequest.data;
   const cachedResponse = getCachedTriage(validatedRequest);
   if (cachedResponse) {
-    return NextResponse.json(cachedResponse, {
+    return jsonNoStore(cachedResponse, {
       status: 200,
       headers: {
         "X-Cache": "HIT",
@@ -124,13 +190,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const extraction = await analyzeClinicalTriage(validatedRequest);
+    const extraction = await analyzeClinicalTriage(
+      validatedRequest,
+      request.signal
+    );
     const verified = verifyClinicalTriage(extraction, validatedRequest);
     const validatedResponse = VerifiedTriageResponseSchema.parse(verified);
 
     setCachedTriage(validatedRequest, validatedResponse);
 
-    return NextResponse.json(validatedResponse, {
+    return jsonNoStore(validatedResponse, {
       status: 200,
       headers: {
         "X-Cache": "MISS",
@@ -139,7 +208,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
   } catch (error) {
     if (error instanceof GeminiServiceError) {
-      return NextResponse.json(
+      return jsonNoStore(
         {
           error: {
             code: error.code,
@@ -150,7 +219,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    return NextResponse.json(
+    return jsonNoStore(
       {
         error: {
           code: "INTERNAL_ERROR",

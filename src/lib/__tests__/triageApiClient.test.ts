@@ -1,0 +1,110 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  formatApiErrorMessage,
+  submitTriageRequest,
+} from "@/lib/triageApiClient";
+import type { VerifiedTriageResponse } from "@/schemas/triage";
+
+function makeValidVerified(): VerifiedTriageResponse {
+  return {
+    chiefComplaint: "Mild cough",
+    symptoms: ["dry cough"],
+    extractedMedications: [],
+    extractedAllergies: [],
+    vitalRedFlags: [],
+    esiLevel: 5,
+    immediateActions: [
+      { step: 1, instruction: "Hydrate and monitor.", urgency: "STANDARD" },
+    ],
+    emergencyDispatchScript: "Clinically stable outpatient issue.",
+    hospitalHandoffSummary: "S: Cough. B: None. A: ESI 5. R: Self-care.",
+    confidenceScore: 0.9,
+    verification: {
+      status: "VERIFIED",
+      warnings: [],
+      allergyConflicts: [],
+      redFlagOverrides: [],
+      verifiedAt: "2026-12-07T10:00:00.000Z",
+      disclaimer: "Call 108 or 112 in emergencies.",
+    },
+  };
+}
+
+describe("triageApiClient", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("formats status-specific error messages accurately", () => {
+    expect(formatApiErrorMessage(429, "30")).toContain("30 seconds");
+    expect(formatApiErrorMessage(429, null)).toMatch(/wait briefly/i);
+    expect(formatApiErrorMessage(504, null)).toMatch(/timed out/i);
+    expect(formatApiErrorMessage(502, null)).toMatch(/invalid response/i);
+    expect(formatApiErrorMessage(500, null, "Custom message")).toBe(
+      "Custom message"
+    );
+  });
+
+  it("returns verified data and X-Cache status on valid 200 response", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(makeValidVerified()), {
+        status: 200,
+        headers: { "Content-Type": "application/json", "X-Cache": "HIT" },
+      })
+    );
+
+    const outcome = await submitTriageRequest(
+      { rawInput: "Mild dry cough" },
+      new AbortController().signal
+    );
+
+    expect(outcome.ok).toBe(true);
+    if (outcome.ok) {
+      expect(outcome.cacheStatus).toBe("HIT");
+      expect(outcome.data.esiLevel).toBe(5);
+    }
+  });
+
+  it("handles schema mismatch, AbortError, and network failures cleanly", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ invalid: true }), { status: 200 })
+    );
+    const badSchema = await submitTriageRequest(
+      { rawInput: "Mild cough" },
+      new AbortController().signal
+    );
+    expect(badSchema).toEqual({
+      ok: false,
+      aborted: false,
+      errorMessage:
+        "Received an unexpected triage response format from the server.",
+    });
+
+    const abortErr = new Error("Aborted");
+    abortErr.name = "AbortError";
+    fetchMock.mockRejectedValueOnce(abortErr);
+    const aborted = await submitTriageRequest(
+      { rawInput: "Mild cough" },
+      new AbortController().signal
+    );
+    expect(aborted).toEqual({ ok: false, aborted: true, errorMessage: null });
+
+    fetchMock.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    const network = await submitTriageRequest(
+      { rawInput: "Mild cough" },
+      new AbortController().signal
+    );
+    expect(network.ok).toBe(false);
+    if (!network.ok) {
+      expect(network.aborted).toBe(false);
+      expect(network.errorMessage).toMatch(/Network error/i);
+    }
+  });
+});
