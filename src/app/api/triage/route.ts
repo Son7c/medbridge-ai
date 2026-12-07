@@ -12,6 +12,7 @@ import {
 } from "@/services/geminiService";
 
 export const maxDuration = 60;
+export const MAX_REQUEST_BODY_BYTES = 18 * 1024 * 1024; // ~3 x 4 MB base64 + metadata overhead
 
 function extractClientIp(request: NextRequest): string {
   const forwardedFor = request.headers.get("x-forwarded-for");
@@ -53,9 +54,37 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declaredBytes = Number.parseInt(contentLengthHeader, 10);
+    if (Number.isFinite(declaredBytes) && declaredBytes > MAX_REQUEST_BODY_BYTES) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "PAYLOAD_TOO_LARGE",
+            message: "Request body exceeds the maximum allowed payload size.",
+          },
+        },
+        { status: 413 }
+      );
+    }
+  }
+
   let rawBody: unknown;
   try {
-    rawBody = await request.json();
+    const rawText = await request.text();
+    if (Buffer.byteLength(rawText, "utf8") > MAX_REQUEST_BODY_BYTES) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "PAYLOAD_TOO_LARGE",
+            message: "Request body exceeds the maximum allowed payload size.",
+          },
+        },
+        { status: 413 }
+      );
+    }
+    rawBody = JSON.parse(rawText) as unknown;
   } catch {
     return NextResponse.json(
       {

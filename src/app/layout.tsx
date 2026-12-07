@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import {
+  DM_Sans,
   IBM_Plex_Mono,
   Newsreader,
-  Plus_Jakarta_Sans,
 } from "next/font/google";
 import "./globals.css";
 
@@ -13,8 +13,8 @@ const newsreader = Newsreader({
   display: "swap",
 });
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  variable: "--font-plus-jakarta-sans",
+const dmSans = DM_Sans({
+  variable: "--font-dm-sans",
   subsets: ["latin"],
   display: "swap",
 });
@@ -40,7 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${newsreader.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable} h-full`}
+      className={`${newsreader.variable} ${dmSans.variable} ${ibmPlexMono.variable} h-full`}
     >
       <body className="flex min-h-full flex-col bg-[#F6F4EF] text-[#18181B]">
         <a href="#main-content" className="skip-link">

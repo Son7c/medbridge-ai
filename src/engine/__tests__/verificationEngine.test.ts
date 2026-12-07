@@ -216,4 +216,83 @@ describe("verifyClinicalTriage", () => {
       VerifiedTriageResponseSchema.safeParse(alreadyEsi1Result).success
     ).toBe(true);
   });
+
+  it("cross-checks patientContext.currentMedications against documented allergies even when omitted from extractedMedications", () => {
+    const extraction = makeBaseExtraction({
+      extractedMedications: [],
+      extractedAllergies: [],
+    });
+    const request = makeBaseRequest({
+      rawInput: "Mild sinus pressure and body ache since yesterday",
+      patientContext: {
+        knownAllergies: ["NSAIDs"],
+        currentMedications: ["Ibuprofen 400mg"],
+      },
+    });
+
+    const result = verifyClinicalTriage(extraction, request);
+
+    expect(result.verification.status).toBe("FLAGGED_FOR_REVIEW");
+    expect(
+      result.verification.allergyConflicts.some((conflict) =>
+        /current medication.*ibuprofen.*nsaids/i.test(conflict)
+      )
+    ).toBe(true);
+  });
+
+  it("ignores negated red-flag phrases while still escalating critical negative vitals like no pulse or cannot breathe", () => {
+    const negatedResult = verifyClinicalTriage(
+      makeBaseExtraction({
+        esiLevel: 4,
+        symptoms: ["denies chest pain", "no facial droop", "without bleeding"],
+        vitalRedFlags: ["no shortness of breath"],
+      }),
+      makeBaseRequest({
+        rawInput:
+          "Follow-up visit for knee arthritis. Denies chest pain, sweating, facial droop, or slurred speech. No bleeding.",
+      })
+    );
+
+    expect(negatedResult.esiLevel).toBe(4);
+    expect(negatedResult.verification.status).toBe("VERIFIED");
+    expect(negatedResult.verification.redFlagOverrides).toEqual([]);
+
+    const pulselessResult = verifyClinicalTriage(
+      makeBaseExtraction({
+        esiLevel: 3,
+        symptoms: ["no pulse", "collapsed"],
+      }),
+      makeBaseRequest({
+        rawInput: "Patient collapsed at home and has no pulse",
+      })
+    );
+
+    expect(pulselessResult.esiLevel).toBe(1);
+    expect(pulselessResult.verification.status).toBe("CRITICAL_OVERRIDE");
+  });
+
+  it("does not misflag protective contraindication instructions as unsafe allergy conflicts", () => {
+    const extraction = makeBaseExtraction({
+      extractedMedications: ["Paracetamol 500mg"],
+      immediateActions: [
+        {
+          step: 1,
+          instruction:
+            "Do NOT administer Amoxicillin or Ibuprofen due to documented Penicillin and NSAID allergies.",
+          urgency: "URGENT",
+        },
+      ],
+    });
+    const request = makeBaseRequest({
+      rawInput: "Fever and ear pain since last night",
+      patientContext: {
+        knownAllergies: ["Penicillin", "NSAIDs"],
+      },
+    });
+
+    const result = verifyClinicalTriage(extraction, request);
+
+    expect(result.verification.allergyConflicts).toEqual([]);
+    expect(result.verification.status).toBe("VERIFIED");
+  });
 });

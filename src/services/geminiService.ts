@@ -11,7 +11,7 @@ import {
   type TriageRequest,
 } from "@/schemas/triage";
 
-export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const GEMINI_TIMEOUT_MS = 60_000;
 
 export type GeminiErrorCode =
@@ -156,7 +156,7 @@ function normalizeGeminiError(
 }
 
 /**
- * Invokes the Gemini API with structured JSON schema enforcement and a strict 20-second timeout
+ * Invokes the Gemini API with structured JSON schema enforcement and a strict 60-second timeout
  * to extract a validated `ClinicalExtraction` from multimodal clinical triage input.
  *
  * @param request - Validated triage request payload.

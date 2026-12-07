@@ -225,7 +225,7 @@ describe("POST /api/triage", () => {
     expect(res.status).toBe(504);
   });
 
-  it("passes multimodal inlineData attachments, JSON schema config, and default gemini-4-hydrogen model", async () => {
+  it("passes multimodal inlineData attachments, JSON schema config, and default gemini-3.5-flash-lite model", async () => {
     delete process.env.GEMINI_MODEL;
     generateContentMock.mockResolvedValueOnce({
       text: JSON.stringify(makeExtraction()),
@@ -252,7 +252,7 @@ describe("POST /api/triage", () => {
       contents: Array<{ parts: Array<Record<string, unknown>> }>;
       config: { responseMimeType: string; responseJsonSchema: unknown };
     };
-    expect(callArg.model).toBe("gemini-4-hydrogen");
+    expect(callArg.model).toBe("gemini-3.5-flash-lite");
     expect(callArg.config.responseMimeType).toBe("application/json");
     expect(callArg.config.responseJsonSchema).toBeDefined();
     expect(callArg.contents[0]?.parts).toEqual(
@@ -284,5 +284,18 @@ describe("POST /api/triage", () => {
     expect(res.status).toBe(500);
     const json = (await res.json()) as { error: { code: string } };
     expect(json.error.code).toBe("CONFIGURATION_ERROR");
+  });
+
+  it("returns 413 Payload Too Large when Content-Length exceeds the 18 MB body guard", async () => {
+    const res = await triagePost(
+      makeJsonRequest(
+        { rawInput: "Short note" },
+        { "content-length": String(20 * 1024 * 1024) }
+      )
+    );
+    expect(res.status).toBe(413);
+    const json = (await res.json()) as { error: { code: string } };
+    expect(json.error.code).toBe("PAYLOAD_TOO_LARGE");
+    expect(generateContentMock).not.toHaveBeenCalled();
   });
 });

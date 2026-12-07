@@ -1,19 +1,15 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   AlertCircle,
-  ChevronDown,
-  ChevronUp,
   FileText,
-  Image as ImageIcon,
   Loader2,
   Mic,
   MicOff,
   Paperclip,
   RotateCcw,
   Send,
-  Sparkles,
   Volume2,
   X,
 } from "lucide-react";
@@ -44,7 +40,7 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   {
     id: "chest-pain-override",
     title: "Acute Chest Pain & Handwritten Meds",
-    summary: "Triggers ESI Level 1 Critical Override",
+    summary: "ESI 1 critical override scenario",
     rawInput:
       "58-year-old male with sudden crushing central chest pain for 25 minutes radiating to left arm and jaw. Profuse cold sweating, mild dizziness, SpO2 89% on home oximeter. Family says he took an unknown white tablet from a handwritten strip labeled sorbitrate 10 minutes ago.",
     age: "58",
@@ -54,7 +50,7 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   {
     id: "pediatric-allergy-conflict",
     title: "Pediatric Rash & Penicillin Allergy Conflict",
-    summary: "Triggers Drug-Class Allergy Flag",
+    summary: "Drug-class allergy conflict flag",
     rawInput:
       "7-year-old child with fever 101.4 F, right earache, and spreading red blotchy rash on trunk after parent gave one dose of leftover Amoxicillin suspension from an earlier prescription. Alert, crying, drinking fluids, no lip or throat swelling.",
     age: "7",
@@ -64,7 +60,7 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   {
     id: "elderly-discharge-summary",
     title: "Unstructured Elderly Discharge Summary",
-    summary: "Standard Structured Extraction",
+    summary: "Standard SBAR structuring",
     rawInput:
       "Discharge note snippet: 74F discharged yesterday after brief observation for mild knee osteoarthritis flare and controlled hypertension. Alert, comfortable at rest, BP 132/78, HR 76, SpO2 97% on room air. Needs structured med reconciliation for Metformin 500mg twice daily and Amlodipine 5mg once daily plus clinic follow-up in 5 days.",
     age: "74",
@@ -72,6 +68,13 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
     medications: "Metformin 500mg, Amlodipine 5mg",
   },
 ];
+
+const QUICK_ALLERGY_CHIPS = [
+  "NKDA (None)",
+  "Penicillin",
+  "NSAIDs",
+  "Sulfa",
+] as const;
 
 interface SpeechRecognitionAlternativeLike {
   readonly transcript: string;
@@ -109,22 +112,12 @@ interface WindowWithSpeech extends Window {
   webkitSpeechRecognition?: SpeechRecognitionConstructor;
 }
 
-const subscribeNoop = () => () => {};
-
-function getSpeechSupportedSnapshot(): boolean {
-  const win = window as WindowWithSpeech;
-  return Boolean(win.SpeechRecognition ?? win.webkitSpeechRecognition);
-}
-
-function getSpeechSupportedServerSnapshot(): boolean {
-  return true;
-}
-
 export interface TriageInputPanelProps {
   readonly rawInput: string;
   readonly onRawInputChange: (value: string) => void;
   readonly ageInput: string;
   readonly onAgeInputChange: (value: string) => void;
+  readonly ageError: string | null;
   readonly allergiesInput: string;
   readonly onAllergiesInputChange: (value: string) => void;
   readonly medicationsInput: string;
@@ -135,6 +128,8 @@ export interface TriageInputPanelProps {
   readonly attachmentError: string | null;
   readonly isProcessingFiles: boolean;
   readonly isSubmitting: boolean;
+  readonly canUndoClear: boolean;
+  readonly onUndoClear: () => void;
   readonly onSubmit: () => void;
   readonly onCancel: () => void;
   readonly onReset: () => void;
@@ -151,28 +146,31 @@ function formatByteSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function AttachmentIcon({ mimeType }: { readonly mimeType: string }) {
-  if (mimeType.startsWith("image/")) {
+function AttachmentThumbnail({ file }: { readonly file: UploadedAttachment }) {
+  if (file.mimeType.startsWith("image/")) {
     return (
-      <ImageIcon
-        className="h-4 w-4 shrink-0 text-[#047857]"
-        aria-hidden="true"
+      // Base64 data URI preview of compressed user attachment; explicit dimensions prevent CLS.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={`data:${file.mimeType};base64,${file.base64Data}`}
+        alt=""
+        width={32}
+        height={32}
+        className="h-8 w-8 shrink-0 rounded border border-[#D6D1C7] object-cover"
       />
     );
   }
-  if (mimeType.startsWith("audio/")) {
+  if (file.mimeType.startsWith("audio/")) {
     return (
-      <Volume2
-        className="h-4 w-4 shrink-0 text-[#047857]"
-        aria-hidden="true"
-      />
+      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#D6D1C7] bg-[#FDFCF9] text-[#0F766E]">
+        <Volume2 className="h-4 w-4" aria-hidden="true" />
+      </span>
     );
   }
   return (
-    <FileText
-      className="h-4 w-4 shrink-0 text-[#047857]"
-      aria-hidden="true"
-    />
+    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#D6D1C7] bg-[#FDFCF9] text-[#0F766E]">
+      <FileText className="h-4 w-4" aria-hidden="true" />
+    </span>
   );
 }
 
@@ -181,6 +179,7 @@ export function TriageInputPanel({
   onRawInputChange,
   ageInput,
   onAgeInputChange,
+  ageError,
   allergiesInput,
   onAllergiesInputChange,
   medicationsInput,
@@ -191,6 +190,8 @@ export function TriageInputPanel({
   attachmentError,
   isProcessingFiles,
   isSubmitting,
+  canUndoClear,
+  onUndoClear,
   onSubmit,
   onCancel,
   onReset,
@@ -199,25 +200,25 @@ export function TriageInputPanel({
   const narrativeId = useId();
   const narrativeHintId = useId();
   const fileInputId = useId();
-  const contextPanelId = useId();
   const ageId = useId();
+  const ageErrorId = useId();
   const allergiesId = useId();
   const medicationsId = useId();
+  const speechLangId = useId();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const narrativeRef = useRef<HTMLTextAreaElement | null>(null);
+  const ageInputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const latestRawInputRef = useRef<string>(rawInput);
 
-  const [showPatientContext, setShowPatientContext] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [speechLang, setSpeechLang] = useState<"en-IN" | "en-US">("en-IN");
   const [speechStatus, setSpeechStatus] = useState<string | null>(null);
-
-  const speechSupported = useSyncExternalStore(
-    subscribeNoop,
-    getSpeechSupportedSnapshot,
-    getSpeechSupportedServerSnapshot
-  );
+  const [narrativeValidationError, setNarrativeValidationError] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     latestRawInputRef.current = rawInput;
@@ -242,7 +243,7 @@ export function TriageInputPanel({
 
     if (!SpeechCtor) {
       setSpeechStatus(
-        "Browser voice recognition is not supported here. Enter text directly or upload a WebM/MP3 audio file."
+        "Live browser voice recognition is unavailable here. Type clinical notes directly or attach a WebM/MP3 audio recording below."
       );
       return;
     }
@@ -251,7 +252,7 @@ export function TriageInputPanel({
       const recognition = new SpeechCtor();
       recognition.continuous = true;
       recognition.interimResults = false;
-      recognition.lang = "en-US";
+      recognition.lang = speechLang;
 
       recognition.onresult = (event: SpeechRecognitionEventLike) => {
         const transcriptChunks: string[] = [];
@@ -266,6 +267,7 @@ export function TriageInputPanel({
           const current = latestRawInputRef.current.trimEnd();
           const combined = current ? `${current} ${addition}` : addition;
           onRawInputChange(combined.slice(0, MAX_RAW_INPUT_LENGTH));
+          setNarrativeValidationError(null);
         }
       };
 
@@ -285,7 +287,7 @@ export function TriageInputPanel({
       recognitionRef.current = recognition;
       recognition.start();
       setIsListening(true);
-      setSpeechStatus("Listening for clinical dictation…");
+      setSpeechStatus(`Listening (${speechLang}) for clinical dictation…`);
     } catch {
       setIsListening(false);
       setSpeechStatus(
@@ -294,74 +296,123 @@ export function TriageInputPanel({
     }
   };
 
+  const handleToggleAllergyChip = (chip: string) => {
+    if (chip === "NKDA (None)") {
+      onAllergiesInputChange("");
+      return;
+    }
+    const existing = allergiesInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const hasChip = existing.some(
+      (item) => item.toLowerCase() === chip.toLowerCase()
+    );
+    const next = hasChip
+      ? existing.filter((item) => item.toLowerCase() !== chip.toLowerCase())
+      : [...existing, chip];
+    onAllergiesInputChange(next.join(", "));
+  };
+
   const trimmedLength = rawInput.trim().length;
+  const remainingNeeded = Math.max(0, MIN_RAW_INPUT_LENGTH - trimmedLength);
+  const activeNarrativeError =
+    remainingNeeded > 0 ? narrativeValidationError : null;
   const canSubmit =
     trimmedLength >= MIN_RAW_INPUT_LENGTH &&
     !isSubmitting &&
     !isProcessingFiles;
 
-  const hasContextValues =
+  const attemptSubmit = () => {
+    if (isSubmitting || isProcessingFiles) {
+      return;
+    }
+    if (trimmedLength < MIN_RAW_INPUT_LENGTH) {
+      setNarrativeValidationError(
+        `Enter at least ${MIN_RAW_INPUT_LENGTH} characters of clinical notes before running triage.`
+      );
+      narrativeRef.current?.focus();
+      return;
+    }
+    if (ageError) {
+      ageInputRef.current?.focus();
+      return;
+    }
+    setNarrativeValidationError(null);
+    onSubmit();
+  };
+
+  const hasDraftContent =
+    rawInput.trim().length > 0 ||
     ageInput.trim().length > 0 ||
     allergiesInput.trim().length > 0 ||
-    medicationsInput.trim().length > 0;
+    medicationsInput.trim().length > 0 ||
+    attachments.length > 0;
 
   return (
     <section
       aria-labelledby="intake-heading"
-      className="rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] p-6 sm:p-7"
+      className="rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] p-5 sm:p-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D6D1C7] pb-5">
-        <div>
+      <div className="flex items-start justify-between gap-3 border-b border-[#D6D1C7] pb-4">
+        <div className="min-w-0 flex-1">
           <h2
             id="intake-heading"
             className="font-display text-2xl font-medium tracking-[-0.02em] text-[#18181B]"
           >
-            Clinical Intake &amp; Multimodal Evidence
+            Clinical Intake
           </h2>
-          <p className="mt-1.5 text-sm leading-relaxed text-[#52525B]">
-            Paste unstructured triage notes, dictate symptoms, or attach
-            prescription photos, audio, or discharge PDFs.
+          <p className="mt-1 text-sm leading-relaxed text-[#52525B]">
+            Enter unstructured symptoms, dictate notes, or attach prescriptions
+            and discharge documents.
           </p>
         </div>
         <button
           type="button"
           onClick={onReset}
-          disabled={isSubmitting}
-          className="inline-flex items-center gap-1.5 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:border-[#18181B]/40 hover:bg-[#EBE6DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={isSubmitting || !hasDraftContent}
+          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:border-[#18181B]/40 hover:bg-[#EBE6DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[34px]"
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           Clear Form
         </button>
       </div>
 
-      {/* Realistic Demo Scenarios */}
-      <div className="mt-5">
-        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-[#52525B]">
-          <Sparkles className="h-3.5 w-3.5 text-[#047857]" aria-hidden="true" />
-          <span>Demo Clinical Scenarios</span>
+      {canUndoClear && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-3.5 py-2.5 text-xs text-[#18181B]"
+        >
+          <span>Clinical intake form cleared.</span>
+          <button
+            type="button"
+            onClick={onUndoClear}
+            className="inline-flex min-h-[32px] items-center rounded border border-[#0F766E]/40 bg-[#FDFCF9] px-2.5 py-1 font-semibold text-[#0F766E] transition-colors hover:bg-[#F0FDFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+          >
+            Undo Clear
+          </button>
+        </div>
+      )}
+
+      {/* 1. Sample Clinical Scenarios (1-Click Load) */}
+      <div className="mt-4 border-b border-[#D6D1C7] pb-4">
+        <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#52525B]">
+          Sample Clinical Cases (1-Click Load)
         </h3>
-        <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
           {DEMO_SCENARIOS.map((scenario) => (
             <button
               key={scenario.id}
               type="button"
-              onClick={() => {
-                onApplyDemo(scenario);
-                if (
-                  scenario.age ||
-                  scenario.allergies ||
-                  scenario.medications
-                ) {
-                  setShowPatientContext(true);
-                }
-              }}
+              onClick={() => onApplyDemo(scenario)}
               disabled={isSubmitting}
-              className="group flex flex-col items-start rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/85 px-3.5 py-2.5 text-left transition-colors hover:border-[#047857] hover:bg-[#ECFDF5]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50"
+              className="group flex min-h-[44px] flex-col items-start justify-center rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/80 px-3 py-2 text-left transition-colors hover:border-[#0F766E] hover:bg-[#F0FDFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <span className="text-xs font-semibold leading-snug text-[#18181B] group-hover:text-[#065F46]">
+              <span className="text-xs font-semibold leading-snug text-[#18181B] group-hover:text-[#0F766E]">
                 {scenario.title}
               </span>
-              <span className="mt-1 text-[11px] leading-snug text-[#52525B]">
+              <span className="mt-0.5 text-[11px] leading-snug text-[#52525B]">
                 {scenario.summary}
               </span>
             </button>
@@ -370,105 +421,274 @@ export function TriageInputPanel({
       </div>
 
       <form
-        className="mt-6 space-y-5"
+        className="mt-5 space-y-5"
         onSubmit={(event) => {
           event.preventDefault();
-          if (canSubmit) {
-            onSubmit();
-          }
+          attemptSubmit();
         }}
         noValidate
       >
-        {/* Unstructured Clinical Textarea + Voice Dictation */}
+        {/* 1. Primary Unstructured Clinical Narrative + Voice Dictation */}
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label
-              htmlFor={narrativeId}
-              className="text-sm font-semibold text-[#18181B]"
-            >
-              Patient Narrative &amp; Clinical Notes
-            </label>
-            <button
-              type="button"
-              onClick={handleToggleVoiceInput}
-              aria-pressed={isListening}
-              disabled={isSubmitting}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50 ${
-                isListening
-                  ? "border-[#B91C1C]/50 bg-[#FEF2F2] text-[#7F1D1D] hover:bg-[#FEE2E2]"
-                  : "border-[#D6D1C7] bg-[#F6F4EF] text-[#18181B] hover:border-[#18181B]/40 hover:bg-[#EBE6DC]"
-              }`}
-            >
-              {isListening ? (
-                <>
-                  <span
-                    className="h-2 w-2 rounded-full bg-[#B91C1C] motion-safe:animate-pulse"
-                    aria-hidden="true"
-                  />
-                  <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
-                  Stop Dictation
-                </>
-              ) : (
-                <>
-                  <Mic
-                    className="h-3.5 w-3.5 text-[#047857]"
-                    aria-hidden="true"
-                  />
-                  Voice Input
-                </>
-              )}
-            </button>
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor={narrativeId}
+                className="text-sm font-semibold text-[#18181B]"
+              >
+                Patient Narrative
+              </label>
+              <span className="rounded border border-[#D6D1C7] bg-[#F6F4EF] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#52525B]">
+                Required
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <label htmlFor={speechLangId} className="sr-only">
+                Dictation language
+              </label>
+              <select
+                id={speechLangId}
+                value={speechLang}
+                onChange={(event) =>
+                  setSpeechLang(event.target.value as "en-IN" | "en-US")
+                }
+                disabled={isSubmitting || isListening}
+                className="min-h-[40px] rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-2 py-1 font-mono text-[11px] font-medium text-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-50 sm:min-h-[34px]"
+              >
+                <option value="en-IN">en-IN</option>
+                <option value="en-US">en-US</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={handleToggleVoiceInput}
+                aria-pressed={isListening}
+                disabled={isSubmitting}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[34px] ${
+                  isListening
+                    ? "border-[#991B1B]/50 bg-[#FEF2F2] text-[#7F1D1D] hover:bg-[#FEE2E2]"
+                    : "border-[#D6D1C7] bg-[#F6F4EF] text-[#18181B] hover:border-[#18181B]/40 hover:bg-[#EBE6DC]"
+                }`}
+              >
+                {isListening ? (
+                  <>
+                    <span
+                      className="h-2 w-2 rounded-full bg-[#991B1B] motion-safe:animate-pulse"
+                      aria-hidden="true"
+                    />
+                    <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    Stop Dictation
+                  </>
+                ) : (
+                  <>
+                    <Mic
+                      className="h-3.5 w-3.5 text-[#0F766E]"
+                      aria-hidden="true"
+                    />
+                    Voice Input
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           <textarea
+            ref={narrativeRef}
             id={narrativeId}
             name="rawInput"
-            rows={6}
+            rows={5}
             value={rawInput}
             maxLength={MAX_RAW_INPUT_LENGTH}
-            onChange={(event) => onRawInputChange(event.target.value)}
+            onChange={(event) => {
+              onRawInputChange(event.target.value);
+              if (event.target.value.trim().length >= MIN_RAW_INPUT_LENGTH) {
+                setNarrativeValidationError(null);
+              }
+            }}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                event.preventDefault();
+                attemptSubmit();
+              }
+            }}
+            aria-invalid={Boolean(activeNarrativeError)}
             aria-describedby={narrativeHintId}
-            placeholder="Describe chief complaint, onset, vitals, medications, or paste unstructured clinical text…"
+            placeholder="Describe chief complaint, onset, vitals (e.g. SpO2, BP), medications, or paste discharge text…"
             autoComplete="off"
             required
-            className="mt-2 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/70 px-3.5 py-2.5 text-sm leading-relaxed text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#047857] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857]/25"
+            className="mt-2 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/75 px-3.5 py-2.5 text-sm leading-relaxed text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#0F766E] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/25"
           />
 
           <div
             id={narrativeHintId}
-            className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#52525B]"
+            className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs"
           >
-            <span>
-              Minimum {MIN_RAW_INPUT_LENGTH} characters required before
-              analysis.
+            <span
+              className={
+                remainingNeeded === 0
+                  ? "font-medium text-[#047857]"
+                  : "text-[#52525B]"
+              }
+            >
+              {remainingNeeded > 0
+                ? `Enter at least ${remainingNeeded} more character${remainingNeeded === 1 ? "" : "s"}`
+                : "Ready for triage"}
             </span>
-            <span className="font-mono tabular-nums text-[#18181B]">
+            <span className="font-mono tabular-nums text-[#52525B]">
               {rawInput.length} / {MAX_RAW_INPUT_LENGTH}
             </span>
           </div>
 
-          {(speechStatus || !speechSupported) && (
+          {activeNarrativeError && (
+            <p
+              role="alert"
+              className="mt-2 rounded-md border border-[#991B1B]/35 bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#7F1D1D]"
+            >
+              {activeNarrativeError}
+            </p>
+          )}
+
+          {speechStatus && (
             <p
               role="status"
               aria-live="polite"
               className="mt-2 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-3 py-2 text-xs text-[#18181B]"
             >
-              {speechStatus ??
-                "Browser speech recognition is unavailable in this browser. Type notes or attach an audio clip below."}
+              {speechStatus}
             </p>
           )}
         </div>
 
-        {/* Multimodal File Dropzone */}
-        <div>
-          <div className="flex items-center justify-between">
+        {/* 2. Safety-Critical Patient Context (Flat hairline grouping, no nested card box) */}
+        <fieldset className="border-t border-[#D6D1C7] pt-4">
+          <legend className="text-xs font-semibold uppercase tracking-[0.06em] text-[#52525B]">
+            Patient Context (Optional · Improves Allergy Check)
+          </legend>
+
+          <div className="mt-2.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor={ageId}
+                className="block text-xs font-semibold text-[#18181B]"
+              >
+                Age (years)
+              </label>
+              <input
+                ref={ageInputRef}
+                id={ageId}
+                name="age"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={130}
+                value={ageInput}
+                onChange={(event) => onAgeInputChange(event.target.value)}
+                aria-invalid={Boolean(ageError)}
+                aria-describedby={ageError ? ageErrorId : undefined}
+                placeholder="e.g. 58…"
+                autoComplete="off"
+                className={`mt-1 block w-full rounded-md border bg-[#F6F4EF]/75 px-3 py-2 text-sm tabular-nums text-[#18181B] placeholder:text-[#52525B] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 ${
+                  ageError
+                    ? "border-[#991B1B] focus-visible:ring-[#991B1B]/25"
+                    : "border-[#D6D1C7] focus-visible:border-[#0F766E] focus-visible:ring-[#0F766E]/25"
+                }`}
+              />
+              {ageError && (
+                <p
+                  id={ageErrorId}
+                  role="alert"
+                  className="mt-1 text-xs font-medium text-[#991B1B]"
+                >
+                  {ageError}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor={medicationsId}
+                className="block text-xs font-semibold text-[#18181B]"
+              >
+                Current Medications
+              </label>
+              <input
+                id={medicationsId}
+                name="currentMedications"
+                type="text"
+                value={medicationsInput}
+                onChange={(event) =>
+                  onMedicationsInputChange(event.target.value)
+                }
+                placeholder="e.g. Metformin, Atorvastatin…"
+                autoComplete="off"
+                className="mt-1 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/75 px-3 py-2 text-sm text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#0F766E] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/25"
+              />
+            </div>
+          </div>
+
+          <div className="mt-3.5">
+            <label
+              htmlFor={allergiesId}
+              className="block text-xs font-semibold text-[#18181B]"
+            >
+              Known Allergies
+            </label>
+            <input
+              id={allergiesId}
+              name="knownAllergies"
+              type="text"
+              value={allergiesInput}
+              onChange={(event) => onAllergiesInputChange(event.target.value)}
+              placeholder="e.g. Penicillin, Sulfa, NSAIDs…"
+              autoComplete="off"
+              className="mt-1 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/75 px-3 py-2 text-sm text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#0F766E] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/25"
+            />
+            <div
+              role="group"
+              aria-label="Quick allergy presets"
+              className="mt-2 flex flex-wrap gap-1.5"
+            >
+              {QUICK_ALLERGY_CHIPS.map((chip) => {
+                const isActive =
+                  chip === "NKDA (None)"
+                    ? allergiesInput.trim().length === 0
+                    : allergiesInput
+                        .toLowerCase()
+                        .split(",")
+                        .map((s) => s.trim())
+                        .includes(chip.toLowerCase());
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => handleToggleAllergyChip(chip)}
+                    disabled={isSubmitting}
+                    className={`min-h-[32px] rounded border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-50 ${
+                      isActive
+                        ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]"
+                        : "border-[#D6D1C7] bg-[#F6F4EF]/75 text-[#52525B] hover:border-[#18181B]/40 hover:text-[#18181B]"
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </fieldset>
+
+        {/* 3. Multimodal Clinical Attachments */}
+        <div className="border-t border-[#D6D1C7] pt-4">
+          <div className="flex items-center justify-between gap-2">
             <label
               htmlFor={fileInputId}
               className="text-sm font-semibold text-[#18181B]"
             >
-              Clinical Attachments (Optional, max {MAX_ATTACHMENTS})
+              Supporting Documents &amp; Media (Optional)
             </label>
-            <span className="font-mono text-xs tabular-nums text-[#52525B]">
+            <span className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-[#52525B]">
               {attachments.length} / {MAX_ATTACHMENTS} files
             </span>
           </div>
@@ -488,9 +708,9 @@ export function TriageInputPanel({
                 void onAddAttachments(event.dataTransfer.files);
               }
             }}
-            className={`mt-2 flex flex-col items-center justify-center rounded-md border border-dashed px-4 py-5 text-center transition-colors ${
+            className={`mt-2 flex flex-col items-center justify-center rounded-md border border-dashed px-4 py-4 text-center transition-colors ${
               isDragging
-                ? "border-[#047857] bg-[#ECFDF5]"
+                ? "border-[#0F766E] bg-[#F0FDFA]"
                 : "border-[#D6D1C7] bg-[#F6F4EF]/75"
             }`}
           >
@@ -511,45 +731,47 @@ export function TriageInputPanel({
               className="sr-only"
             />
 
-            <Paperclip
-              className="h-5 w-5 text-[#047857]"
-              aria-hidden="true"
-            />
-            <p className="mt-2 text-xs leading-relaxed text-[#52525B]">
-              Drag and drop prescription photos, audio clips, or discharge PDFs
-              (JPEG, PNG, WebP, WebM, MP3, PDF — max 4&nbsp;MB).
-            </p>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={
-                isSubmitting ||
-                isProcessingFiles ||
-                attachments.length >= MAX_ATTACHMENTS
-              }
-              className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-[#D6D1C7] bg-[#FDFCF9] px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:border-[#18181B]/45 hover:bg-[#EBE6DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isProcessingFiles ? (
-                <>
-                  <Loader2
-                    className="h-3.5 w-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                  Optimizing Attachment…
-                </>
-              ) : (
-                "Select Files"
-              )}
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Paperclip
+                className="h-4 w-4 shrink-0 text-[#0F766E]"
+                aria-hidden="true"
+              />
+              <span className="text-xs text-[#52525B]">
+                Prescription photos, audio clips, or discharge PDFs (JPEG, PNG,
+                WebP, WebM, MP3, PDF · max 4&nbsp;MB each)
+              </span>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={
+                  isSubmitting ||
+                  isProcessingFiles ||
+                  attachments.length >= MAX_ATTACHMENTS
+                }
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#D6D1C7] bg-[#FDFCF9] px-3 py-1.5 text-xs font-semibold text-[#18181B] transition-colors hover:border-[#18181B]/45 hover:bg-[#EBE6DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[34px]"
+              >
+                {isProcessingFiles ? (
+                  <>
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                    Optimizing…
+                  </>
+                ) : (
+                  "Select Files"
+                )}
+              </button>
+            </div>
           </div>
 
           {attachmentError && (
             <div
               role="alert"
-              className="mt-2 flex items-start gap-2 rounded-md border border-[#B91C1C]/40 bg-[#FEF2F2] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="mt-2 flex items-start gap-2 rounded-md border border-[#991B1B]/40 bg-[#FEF2F2] px-3 py-2 text-xs text-[#7F1D1D]"
             >
               <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0 text-[#B91C1C]"
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#991B1B]"
                 aria-hidden="true"
               />
               <span>{attachmentError}</span>
@@ -564,23 +786,26 @@ export function TriageInputPanel({
               {attachments.map((file) => (
                 <li
                   key={file.id}
-                  className="inline-flex max-w-full items-center gap-2 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-2.5 py-1.5 text-xs text-[#18181B]"
+                  className="inline-flex max-w-full items-center gap-2.5 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] py-1 pl-1.5 pr-1 text-xs text-[#18181B]"
                 >
-                  <AttachmentIcon mimeType={file.mimeType} />
-                  <span className="max-w-[180px] truncate font-medium">
-                    {file.fileName ?? file.mimeType}
-                  </span>
-                  <span className="font-mono text-[11px] tabular-nums text-[#52525B]">
-                    {formatByteSize(file.sizeBytes)}
-                  </span>
+                  <AttachmentThumbnail file={file} />
+                  <div className="min-w-0">
+                    <div className="max-w-[165px] truncate font-medium">
+                      {file.fileName ?? file.mimeType}
+                    </div>
+                    <div className="font-mono text-[10px] tabular-nums text-[#52525B]">
+                      {file.mimeType.split("/")[1]?.toUpperCase()} ·{" "}
+                      {formatByteSize(file.sizeBytes)}
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => onRemoveAttachment(file.id)}
                     aria-label={`Remove ${file.fileName ?? "attachment"}`}
                     disabled={isSubmitting}
-                    className="rounded p-0.5 text-[#52525B] transition-colors hover:bg-[#D6D1C7]/60 hover:text-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857]"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded text-[#52525B] transition-colors hover:bg-[#D6D1C7]/70 hover:text-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] sm:h-8 sm:w-8"
                   >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </li>
               ))}
@@ -588,139 +813,47 @@ export function TriageInputPanel({
           )}
         </div>
 
-        {/* Collapsible Patient Context */}
-        <div className="rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/65">
-          <button
-            type="button"
-            onClick={() => setShowPatientContext((prev) => !prev)}
-            aria-expanded={showPatientContext}
-            aria-controls={contextPanelId}
-            className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-sm font-medium text-[#18181B] transition-colors hover:bg-[#EBE6DC]/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#047857]"
-          >
-            <span className="flex items-center gap-2">
-              <span>Patient Context (Optional)</span>
-              {hasContextValues && (
-                <span className="rounded border border-[#047857]/35 bg-[#ECFDF5] px-2 py-0.5 font-mono text-[11px] font-medium text-[#047857]">
-                  Provided
-                </span>
-              )}
-            </span>
-            {showPatientContext ? (
-              <ChevronUp
-                className="h-4 w-4 text-[#52525B]"
-                aria-hidden="true"
-              />
-            ) : (
-              <ChevronDown
-                className="h-4 w-4 text-[#52525B]"
-                aria-hidden="true"
-              />
+        {/* 4. Primary Action Row */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#D6D1C7] pt-4">
+          <span className="hidden font-mono text-[11px] text-[#52525B] sm:inline">
+            Shortcut: Ctrl/Cmd + Enter
+          </span>
+
+          <div className="flex w-full flex-wrap items-center justify-end gap-2.5 sm:w-auto">
+            {isSubmitting && (
+              <button
+                type="button"
+                onClick={onCancel}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-4 py-2 text-sm font-medium text-[#18181B] transition-colors hover:bg-[#EBE6DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9]"
+              >
+                Cancel Analysis
+              </button>
             )}
-          </button>
-
-          {showPatientContext && (
-            <div
-              id={contextPanelId}
-              className="grid grid-cols-1 gap-3.5 border-t border-[#D6D1C7] bg-[#FDFCF9] p-3.5 sm:grid-cols-3"
-            >
-              <div>
-                <label
-                  htmlFor={ageId}
-                  className="block text-xs font-medium text-[#18181B]"
-                >
-                  Age (years)
-                </label>
-                <input
-                  id={ageId}
-                  name="age"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={130}
-                  value={ageInput}
-                  onChange={(event) => onAgeInputChange(event.target.value)}
-                  placeholder="e.g. 58…"
-                  autoComplete="off"
-                  className="mt-1 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/70 px-2.5 py-1.5 text-sm tabular-nums text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#047857] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857]/25"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor={allergiesId}
-                  className="block text-xs font-medium text-[#18181B]"
-                >
-                  Known Allergies
-                </label>
-                <input
-                  id={allergiesId}
-                  name="knownAllergies"
-                  type="text"
-                  value={allergiesInput}
-                  onChange={(event) =>
-                    onAllergiesInputChange(event.target.value)
-                  }
-                  placeholder="Comma-separated (e.g. Penicillin, Sulfa)…"
-                  autoComplete="off"
-                  className="mt-1 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/70 px-2.5 py-1.5 text-sm text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#047857] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857]/25"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor={medicationsId}
-                  className="block text-xs font-medium text-[#18181B]"
-                >
-                  Current Medications
-                </label>
-                <input
-                  id={medicationsId}
-                  name="currentMedications"
-                  type="text"
-                  value={medicationsInput}
-                  onChange={(event) =>
-                    onMedicationsInputChange(event.target.value)
-                  }
-                  placeholder="Comma-separated (e.g. Metformin)…"
-                  autoComplete="off"
-                  className="mt-1 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/70 px-2.5 py-1.5 text-sm text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#047857] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857]/25"
-                />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Submit & Cancel Actions */}
-        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#D6D1C7] pt-4">
-          {isSubmitting && (
             <button
-              type="button"
-              onClick={onCancel}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-4 py-2.5 text-sm font-medium text-[#18181B] transition-colors hover:bg-[#EBE6DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9]"
+              type="submit"
+              aria-disabled={!canSubmit}
+              className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] sm:w-auto ${
+                canSubmit
+                  ? "bg-[#0F766E] text-[#FDFCF9] hover:bg-[#115E59]"
+                  : "border border-[#D6D1C7] bg-[#EAE6DC] text-[#52525B] hover:bg-[#E1DCD0]"
+              }`}
             >
-              Cancel Analysis
+              {isSubmitting ? (
+                <>
+                  <Loader2
+                    className="h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                  Analyzing Clinical Input…
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  Run Triage Verification
+                </>
+              )}
             </button>
-          )}
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="inline-flex items-center justify-center gap-2 rounded-md bg-[#047857] px-5 py-2.5 text-sm font-semibold text-[#FDFCF9] transition-colors hover:bg-[#065F46] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:border disabled:border-[#D6D1C7] disabled:bg-[#EAE6DC] disabled:text-[#52525B]"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2
-                  className="h-4 w-4 animate-spin"
-                  aria-hidden="true"
-                />
-                Analyzing Clinical Input…
-              </>
-            ) : (
-              <>
-                <Send className="h-4 w-4" aria-hidden="true" />
-                Run Triage Verification
-              </>
-            )}
-          </button>
+          </div>
         </div>
       </form>
     </section>

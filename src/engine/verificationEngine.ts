@@ -249,10 +249,31 @@ function findDrugClassMatches(normalizedAllergy: string): readonly DrugClassEntr
   );
 }
 
+const ACTION_CONTRAINDICATION_PATTERN =
+  /\b(?:do not|don't|avoid|hold|withhold|stop|discontinue|never\s+(?:give|administer|take)|contraindicated)\b/i;
+
+const NEGATED_CLINICAL_CLAUSE_PATTERN =
+  /\b(?:denies|denied|without|negative\s+for|ruled\s+out|absent|no(?!\s+pulse\b))\s+[^.;|\n]+/gi;
+
+function extractAffirmativeActionClauses(instruction: string): string {
+  return instruction
+    .split(/[.;]+/)
+    .map((clause) => clause.trim())
+    .filter(
+      (clause) =>
+        clause.length > 0 && !ACTION_CONTRAINDICATION_PATTERN.test(clause)
+    )
+    .join("; ");
+}
+
+function stripNegatedClinicalClauses(text: string): string {
+  return text.replace(NEGATED_CLINICAL_CLAUSE_PATTERN, " ");
+}
+
 /**
  * Cross-checks documented allergies (from patient context and extracted allergies)
- * against extracted medications and immediate action instructions using deterministic
- * drug-class mappings and direct allergen matching.
+ * against extracted medications, patient-reported current medications, and non-contraindicated
+ * immediate action instructions using deterministic drug-class mappings and direct allergen matching.
  */
 function detectAllergyConflicts(
   extraction: ClinicalExtraction,
@@ -271,10 +292,16 @@ function detectAllergyConflicts(
       label: `Medication "${med}"`,
       text: med,
     })),
-    ...extraction.immediateActions.map((action) => ({
-      label: `Action step ${action.step} ("${action.instruction}")`,
-      text: action.instruction,
+    ...(request.patientContext?.currentMedications ?? []).map((med) => ({
+      label: `Current medication "${med}"`,
+      text: med,
     })),
+    ...extraction.immediateActions
+      .map((action) => ({
+        label: `Action step ${action.step} ("${action.instruction}")`,
+        text: extractAffirmativeActionClauses(action.instruction),
+      }))
+      .filter((entry) => entry.text.length > 0),
   ];
 
   const conflicts = new Set<string>();
@@ -327,9 +354,9 @@ function evaluateCriticalRedFlags(
   request: TriageRequest
 ): string[] {
   const combinedText = [
-    request.rawInput,
-    ...extraction.symptoms,
-    ...extraction.vitalRedFlags,
+    stripNegatedClinicalClauses(request.rawInput),
+    ...extraction.symptoms.map(stripNegatedClinicalClauses),
+    ...extraction.vitalRedFlags.map(stripNegatedClinicalClauses),
   ].join(" | ");
 
   return RED_FLAG_RULES.filter((rule) => rule.matches(combinedText)).map(

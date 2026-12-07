@@ -7,13 +7,18 @@
   --hairline: #d6d1c7;
   --foreground: #18181b;
   --foreground-muted: #52525b;
+  --clinical-teal: #0f766e;
+  --clinical-teal-hover: #115e59;
+  --verified-green: #047857;
+  --warning-amber: #b45309;
+  --critical-crimson: #991b1b;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-display: var(--font-newsreader), Georgia, "Times New Roman", serif;
-  --font-sans: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -29,20 +34,22 @@ html {
 }
 
 body {
-  min-height: 100%;
+  min-height: 100vh;
   background-color: var(--background);
-  background-image:
-    radial-gradient(ellipse 75% 58% at 10% 8%, #ebe6dc 0%, transparent 62%),
-    radial-gradient(ellipse 70% 55% at 88% 10%, #e3eae6 0%, transparent 60%),
-    radial-gradient(ellipse 80% 62% at 50% 94%, #e6ebf0 0%, transparent 66%);
-  background-attachment: fixed;
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
+.clinical-canvas-gradient {
+  background-image:
+    radial-gradient(ellipse 75% 55% at 12% 6%, #ebe6dc 0%, transparent 62%),
+    radial-gradient(ellipse 70% 50% at 88% 8%, #e3eae6 0%, transparent 60%),
+    radial-gradient(ellipse 80% 58% at 50% 94%, #e6ebf0 0%, transparent 66%);
+}
+
 ::selection {
-  background-color: #d1fae5;
+  background-color: #ccfbf1;
   color: #18181b;
 }
 
@@ -52,6 +59,11 @@ h3,
 h4 {
   scroll-margin-top: 5rem;
   text-wrap: balance;
+}
+
+p,
+li {
+  text-wrap: pretty;
 }
 
 .font-display {
@@ -77,7 +89,7 @@ h4 {
 .skip-link:focus,
 .skip-link:focus-visible {
   top: 1rem;
-  outline: 2px solid #047857;
+  outline: 2px solid #0f766e;
   outline-offset: 2px;
 }
 
