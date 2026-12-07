@@ -458,4 +458,58 @@ describe("verifyClinicalTriage", () => {
       /^URGENT EMS ESCALATION \(ESI 1 OVERRIDE\): /
     );
   });
+
+  it("ignores negated 108/112 instructions and preserves modified negative vitals (no radial pulse, no palpable pulse, no spontaneous breathing)", () => {
+    const negatedCallResult = verifyClinicalTriage(
+      makeBaseExtraction({
+        esiLevel: 3,
+        symptoms: ["unresponsive"],
+        immediateActions: [
+          {
+            step: 1,
+            instruction: "Do not call 108 unless symptoms worsen",
+            urgency: "STANDARD",
+          },
+        ],
+        emergencyDispatchScript: "Watchful waiting at home.",
+      }),
+      makeBaseRequest({
+        rawInput: "Collapsed and unresponsive after head injury",
+      })
+    );
+
+    expect(negatedCallResult.esiLevel).toBe(1);
+    expect(negatedCallResult.verification.status).toBe("CRITICAL_OVERRIDE");
+    expect(negatedCallResult.immediateActions[0]).toEqual({
+      step: 1,
+      instruction:
+        "CALL 108 / 112 IMMEDIATELY — Life-threatening clinical red flag detected by deterministic safety verification. Do not delay emergency medical care.",
+      urgency: "IMMEDIATE",
+    });
+    expect(negatedCallResult.immediateActions[1]?.step).toBe(2);
+
+    for (const phrase of [
+      "no radial pulse",
+      "no palpable pulse",
+      "no spontaneous breathing",
+    ]) {
+      const vitalResult = verifyClinicalTriage(
+        makeBaseExtraction({ esiLevel: 3, symptoms: [phrase] }),
+        makeBaseRequest({
+          rawInput: `Collapsed patient with ${phrase} on scene`,
+        })
+      );
+      expect(vitalResult.esiLevel).toBe(1);
+      expect(vitalResult.verification.status).toBe("CRITICAL_OVERRIDE");
+    }
+
+    const benignDistressNegation = verifyClinicalTriage(
+      makeBaseExtraction({ esiLevel: 4, symptoms: ["mild cough"] }),
+      makeBaseRequest({
+        rawInput: "Mild seasonal cold, no difficulty breathing or facial droop.",
+      })
+    );
+    expect(benignDistressNegation.esiLevel).toBe(4);
+    expect(benignDistressNegation.verification.status).toBe("VERIFIED");
+  });
 });

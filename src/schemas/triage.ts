@@ -191,11 +191,22 @@ export const VerificationStatusSchema = z.enum([
   "CRITICAL_OVERRIDE",
 ]);
 
+export const FdaDrugAlertStatusSchema = z.enum(["VERIFIED", "UNVERIFIED"]);
+
+export const FdaDrugAlertSchema = z.object({
+  medication: z.string().trim().min(1),
+  status: FdaDrugAlertStatusSchema,
+  summary: z.string().trim().min(1),
+  sourceUrl: z.string().url(),
+  retrievedAt: z.iso.datetime(),
+});
+
 export const VerificationMetadataSchema = z.object({
   status: VerificationStatusSchema,
   warnings: z.array(z.string()),
   allergyConflicts: z.array(z.string()),
   redFlagOverrides: z.array(z.string()),
+  fdaDrugAlerts: z.array(FdaDrugAlertSchema).optional(),
   verifiedAt: z.iso.datetime(),
   disclaimer: z.string().trim().min(1),
 });
@@ -212,6 +223,8 @@ export type ActionUrgency = z.infer<typeof ActionUrgencySchema>;
 export type ImmediateAction = z.infer<typeof ImmediateActionSchema>;
 export type ClinicalExtraction = z.infer<typeof ClinicalExtractionSchema>;
 export type VerificationStatus = z.infer<typeof VerificationStatusSchema>;
+export type FdaDrugAlertStatus = z.infer<typeof FdaDrugAlertStatusSchema>;
+export type FdaDrugAlert = z.infer<typeof FdaDrugAlertSchema>;
 export type VerificationMetadata = z.infer<typeof VerificationMetadataSchema>;
 export type VerifiedTriageResponse = z.infer<
   typeof VerifiedTriageResponseSchema

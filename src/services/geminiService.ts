@@ -6,11 +6,7 @@ import {
   type Content,
   type Part,
 } from "@google/genai";
-import "server-only";
-
 import { z } from "zod";
-import "server-only";
-
 import {
   ClinicalExtractionSchema,
   type ClinicalExtraction,

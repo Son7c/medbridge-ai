@@ -1,6 +1,6 @@
 # Accessibility Statement & Standards — MedBridge AI
 
-MedBridge AI targets **WCAG 2.1 Level AA** compliance so patients, caregivers, and triage personnel can complete emergency intake reliably using keyboard navigation, screen readers, voice dictation, or mobile touch interfaces under stressful conditions.
+MedBridge AI targets **WCAG 2.2 Level AA** compliance so patients, caregivers, and triage personnel can complete emergency intake reliably using keyboard navigation, screen readers, multilingual voice dictation, or mobile touch interfaces under stressful conditions.
 
 ---
 
@@ -28,8 +28,8 @@ MedBridge AI targets **WCAG 2.1 Level AA** compliance so patients, caregivers, a
 
 ### 4. Contrast, Typography, Motion & Responsive Targets
 - **High-Contrast Editorial-Clinical Palette:** `#18181B` and `#52525B` text on `#F6F4EF` / `#FDFCF9` light paper surfaces with `Newsreader`, `DM Sans`, and `IBM Plex Mono` (`tabular-nums`). Critical ESI Level 1–2 dark header strips (`#991B1B` and `#C2410C`) use solid high-contrast `#FDFCF9` pills with `#7F1D1D` text for `Call 108` and `Call 112`.
-- **Reduced Motion Support:** `globals.css` disables smooth scrolling under `@media (prefers-reduced-motion: reduce)`, `TriageWorkspace.tsx` checks `prefers-reduced-motion` before scrolling panels, and loading spinners/pulses use Tailwind `motion-safe:` variants.
-- **Multimodal & Mobile Usability:** Attachment-only triage is supported when typing is not possible; `en-IN` and `en-US` voice dictation selectors include explicit fallback guidance when `SpeechRecognition` is unavailable; primary action buttons and emergency `tel:108` / `tel:112` links maintain generous (`40px–44px`) touch targets with zero horizontal overflow across `390px`, `768px`, `1280px`, and `1440px` viewports.
+- **Reduced Motion & Rendering Performance:** `globals.css` disables smooth scrolling under `@media (prefers-reduced-motion: reduce)`, `TriageWorkspace.tsx` checks `prefers-reduced-motion` before scrolling panels, loading spinners/pulses use Tailwind `motion-safe:` variants, and `src/app/page.tsx` avoids full-viewport SVG `feTurbulence` overlays to prevent mobile GPU scroll repaints.
+- **Multimodal & Mobile Usability:** Attachment-only triage is supported when typing is not possible; `en-IN`, `hi-IN` (Hindi — India), and `en-US` voice dictation selectors include explicit fallback guidance when `SpeechRecognition` is unavailable; primary action buttons and emergency `tel:108` / `tel:112` links maintain generous (`40px–44px`) touch targets with zero horizontal overflow across mobile (`Pixel 7`, `390px`) and desktop (`Desktop Chrome`, `1280px–1440px`) viewports.
 
 ---
 
@@ -39,3 +39,4 @@ MedBridge AI targets **WCAG 2.1 Level AA** compliance so patients, caregivers, a
   - Full `HomePage` landmarks and emergency header links (`src/app/__tests__/HomePage.test.tsx`)
   - Empty initial intake state and `CRITICAL_OVERRIDE` (ESI Level 1) dashboard (`src/components/__tests__/TriageWorkspace.test.tsx`)
   - `VERIFIED` (ESI Level 4) and `FLAGGED_FOR_REVIEW` (ESI Level 2) dashboards (`src/components/__tests__/TriageComponents.test.tsx`)
+- **Playwright + `@axe-core/playwright` E2E WCAG 2.2 AA Suite (`e2e/triage.spec.ts`):** `6` passing tests across `desktop-chromium` (`Desktop Chrome`) and `mobile-chromium` (`Pixel 7`) verifying keyboard `Tab` focus on the skip link, `CRITICAL_OVERRIDE` ESI 1 triage, `Call 108` / `Call 112` links, OpenFDA display, SBAR/JSON toggles, `502`/`503` retry recovery, zero horizontal overflow, and `0` WCAG 2.2 AA violations.

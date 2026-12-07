@@ -135,13 +135,13 @@ const CHEST_PAIN_PATTERN =
 const CARDIAC_ACCOMPANYING_PATTERN =
   /\b(?:sweat(?:ing)?|cold sweats?|diaphoresis|clammy|radiat(?:ing|es)?|left arm|jaw pain|shortness of breath|nausea|vomiting)\b/i;
 const CARDIAC_ARREST_PATTERN =
-  /\b(?:cardiac arrest|no pulse|pulseless|no breathing|not breathing|stopped breathing|no respiration|no heartbeat)\b/i;
+  /\b(?:cardiac arrest|pulseless|(?:no|not|stopped)\s+(?:(?:[a-z-]+\s+)?(?:pulse|heartbeat)|(?:(?!difficulty\b|trouble\b|labored\b|laboured\b)[a-z-]+\s+)?(?:breathing|respiration)))\b/i;
 
 const STROKE_FAST_PATTERN =
   /\b(?:facial droop|face drooping|arm weakness|arm drift|unilateral weakness|slurred speech|difficulty speaking|aphasia|sudden vision loss|hemiparesis)\b/i;
 
 const UNRESPONSIVE_PATTERN =
-  /\b(?:unresponsive|unconscious|comatose|loss of consciousness|status epilepticus|no response)\b/i;
+  /\b(?:unresponsive|unconscious|comatose|loss of consciousness|status epilepticus|no\s+(?:[a-z-]+\s+)?response)\b/i;
 
 const SEVERE_BLEEDING_PATTERN =
   /\b(?:severe bleeding|uncontrolled bleeding|massive bleeding|profuse bleeding|arterial bleeding|bleeding won't stop|hemorrhage|haemorrhag(?:e|ing))\b/i;
@@ -253,7 +253,7 @@ const ACTION_CONTRAINDICATION_PATTERN =
   /\b(?:do not|don't|avoid|hold|withhold|stop|discontinue|never\s+(?:give|administer|take)|contraindicated)\b/i;
 
 const NEGATED_CLINICAL_CLAUSE_PATTERN =
-  /\b(?:denies|denied|without|negative\s+for|ruled\s+out|absent|no(?!\s+(?:pulse|breathing|respiration|heartbeat|response)\b))\b[\s\S]*?(?=[.,;|\n]|$|\b(?:but|however|yet|now|currently|presents|complains|experiencing|developed|with|spo2)\b)/gi;
+  /\b(?:denies|denied|without|negative\s+for|ruled\s+out|absent|no(?!\s+(?:(?:[a-z-]+\s+)?(?:pulse|heartbeat|response)|(?:(?!difficulty\b|trouble\b|labored\b|laboured\b)[a-z-]+\s+)?(?:breathing|respiration))\b))\b[\s\S]*?(?=[.,;|\n]|$|\b(?:but|however|yet|now|currently|presents|complains|experiencing|developed|with|spo2)\b)/gi;
 
 function extractAffirmativeActionClauses(instruction: string): string {
   return instruction
@@ -417,8 +417,13 @@ export function verifyClinicalTriage(
     ...action,
   }));
 
-  const hasEmergencyCallAction = baseActions.some((action) =>
-    /\b(?:108|112)\b/.test(action.instruction)
+  const NEGATED_EMS_TERMS_PATTERN =
+    /\b(?:no|not|don't|never|avoid|without)\s+(?:(?:immediate|need\s+to)\s+)?(?:(?:call(?:ing)?|dial(?:ing)?|contact(?:ing)?)\s+)?(?:108|112|ambulance|ems|emergency|dispatch)\b/i;
+
+  const hasEmergencyCallAction = baseActions.some(
+    (action) =>
+      /\b(?:108|112)\b/.test(action.instruction) &&
+      !NEGATED_EMS_TERMS_PATTERN.test(action.instruction)
   );
   const needsEmergencyStepOne =
     finalEsiLevel === 1 && !hasEmergencyCallAction;
@@ -438,10 +443,9 @@ export function verifyClinicalTriage(
       }))
     : baseActions;
 
-  const hasNegatedEmsDispatch =
-    /\b(?:no|not|without)\s+(?:immediate\s+)?(?:ambulance|ems|emergency|dispatch)\b/i.test(
-      extraction.emergencyDispatchScript
-    );
+  const hasNegatedEmsDispatch = NEGATED_EMS_TERMS_PATTERN.test(
+    extraction.emergencyDispatchScript
+  );
   const hasPositiveEmsTerm = /\b(?:108|112|ambulance|ems|emergency)\b/i.test(
     extraction.emergencyDispatchScript
   );

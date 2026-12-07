@@ -75,11 +75,11 @@ export function setDraftSnapshot(next: DraftSnapshot): void {
       next.medicationsInput.length > 0;
     if (hasAny) {
       const serialized = JSON.stringify(next);
-      cachedRawString = serialized;
       window.sessionStorage.setItem(DRAFT_STORAGE_KEY, serialized);
+      cachedRawString = serialized;
     } else {
-      cachedRawString = null;
       window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      cachedRawString = null;
     }
   } catch {
     // Ignore storage restriction errors

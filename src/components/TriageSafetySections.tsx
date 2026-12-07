@@ -5,6 +5,7 @@ import {
   Check,
   ClipboardCheck,
   Copy,
+  ExternalLink,
   PhoneCall,
   ShieldAlert,
   ShieldCheck,
@@ -207,6 +208,52 @@ export function SafetyVerificationSection({
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs leading-relaxed text-[#52525B]">
             {verification.warnings.map((warning, idx) => (
               <li key={`warning-${idx}`}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {verification.fdaDrugAlerts && verification.fdaDrugAlerts.length > 0 && (
+        <div className="mt-4 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] p-3.5">
+          <h4 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#18181B]">
+            FDA Drug-Label Checks (OpenFDA)
+          </h4>
+          <ul className="mt-2 space-y-2">
+            {verification.fdaDrugAlerts.map((alert, idx) => (
+              <li
+                key={`${alert.medication}-${idx}`}
+                className="rounded border border-[#D6D1C7] bg-[#FDFCF9] p-2.5 text-xs text-[#18181B]"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold">{alert.medication}</span>
+                    <span
+                      className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                        alert.status === "VERIFIED"
+                          ? "border-[#047857]/35 bg-[#ECFDF5] text-[#047857]"
+                          : "border-[#D6D1C7] bg-[#F6F4EF] text-[#52525B]"
+                      }`}
+                    >
+                      {alert.status}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5 font-mono text-[10px] text-[#52525B]">
+                    <time dateTime={alert.retrievedAt}>
+                      {formatVerifiedTimestamp(alert.retrievedAt)}
+                    </time>
+                    <a
+                      href={alert.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-[#0F766E] underline underline-offset-2 hover:text-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                    >
+                      Label Source
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  </div>
+                </div>
+                <p className="mt-1 leading-relaxed text-[#52525B]">{alert.summary}</p>
+              </li>
             ))}
           </ul>
         </div>

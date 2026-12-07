@@ -165,5 +165,40 @@ describe("triageApiClient", () => {
       aborted: false,
       errorMessage: "Payload failed top-level validation rule.",
     });
+
+    // Non-JSON error body and empty validation arrays fall back cleanly
+    fetchMock.mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }));
+    const nonJson502 = await submitTriageRequest(
+      { rawInput: "Mild cough" },
+      new AbortController().signal
+    );
+    expect(nonJson502).toEqual({
+      ok: false,
+      aborted: false,
+      errorMessage:
+        "Clinical AI service returned an invalid response. Please try again.",
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Fallback validation error.",
+            details: { formErrors: ["   "], fieldErrors: { rawInput: ["  "] } },
+          },
+        }),
+        { status: 400 }
+      )
+    );
+    const emptyDetailsRes = await submitTriageRequest(
+      { rawInput: "Mild cough" },
+      new AbortController().signal
+    );
+    expect(emptyDetailsRes).toEqual({
+      ok: false,
+      aborted: false,
+      errorMessage: "Fallback validation error.",
+    });
   });
 });

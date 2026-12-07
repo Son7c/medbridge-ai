@@ -154,6 +154,14 @@ describe("TriageRequestSchema", () => {
         attachments: [{ mimeType: "image/webp", base64Data: badWebpBase64 }],
       }).success
     ).toBe(false);
+
+    // Truncated headers smaller than expected signature length fail safely
+    expect(
+      TriageRequestSchema.safeParse({
+        rawInput: "Short truncated payload",
+        attachments: [{ mimeType: "image/webp", base64Data: "UklGRg==" }],
+      }).success
+    ).toBe(false);
   });
 
   it("rejects more than 3 attachments", () => {

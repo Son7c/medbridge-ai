@@ -4,26 +4,6 @@ import { TriageWorkspace } from "@/components/TriageWorkspace";
 export default function HomePage() {
   return (
     <div className="clinical-canvas-gradient relative flex min-h-screen flex-col print:bg-none">
-      <svg
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-40 h-full w-full opacity-[0.07] mix-blend-multiply print:hidden"
-      >
-        <filter id="medbridge-paper-grain">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.75"
-            numOctaves="3"
-            stitchTiles="stitch"
-          />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>
-        <rect
-          width="100%"
-          height="100%"
-          filter="url(#medbridge-paper-grain)"
-        />
-      </svg>
-
       <header className="relative z-10 border-b border-[#D6D1C7] bg-[#FDFCF9] print:bg-white">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">

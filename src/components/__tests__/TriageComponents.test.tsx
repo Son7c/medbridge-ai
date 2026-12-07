@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
+import { AttachmentDropzone } from "@/components/AttachmentDropzone";
+import { EsiBanner, getEsiVisual } from "@/components/EsiBanner";
 import { TriageResultDashboard } from "@/components/TriageResultDashboard";
 import { TriageWorkspace } from "@/components/TriageWorkspace";
 import type { VerifiedTriageResponse } from "@/schemas/triage";
@@ -204,12 +206,16 @@ describe("MedBridge Component Flows & Accessibility", () => {
         resultIndex: 0,
         results: [{ isFinal: true, 0: { transcript: "Patient has chest tightness" } }],
       });
+      latestRecognition!.onresult?.({
+        resultIndex: 0,
+        results: [{ isFinal: true, 0: { transcript: "and sweating" } }],
+      });
     });
 
     await waitFor(() => {
       expect(
         (screen.getByLabelText(/Patient Narrative/i) as HTMLTextAreaElement).value
-      ).toContain("Patient has chest tightness");
+      ).toContain("Patient has chest tightness and sweating");
     });
 
     await user.click(screen.getByRole("button", { name: /Stop Dictation/i }));
@@ -440,6 +446,37 @@ describe("MedBridge Component Flows & Accessibility", () => {
   });
 
   it("renders minimal ESI 5 fallback strings when arrays and SBAR colons are absent", () => {
+    const base = makeVerifiedEsi4();
+    const withFdaResult: VerifiedTriageResponse = {
+      ...base,
+      verification: {
+        ...base.verification,
+        fdaDrugAlerts: [
+          {
+            medication: "Warfarin",
+            status: "VERIFIED",
+            summary: "FDA Boxed Warning (WARFARIN): Bleeding risk.",
+            sourceUrl: "https://api.fda.gov/drug/label.json?search=Warfarin&limit=1",
+            retrievedAt: "2026-12-07T10:01:00.000Z",
+          },
+          {
+            medication: "Herbal Supplement",
+            status: "UNVERIFIED",
+            summary: "No matching FDA drug label found.",
+            sourceUrl: "https://api.fda.gov/drug/label.json?search=Herbal&limit=1",
+            retrievedAt: "2026-12-07T10:01:00.000Z",
+          },
+        ],
+      },
+    };
+    const { rerender } = render(<TriageResultDashboard result={withFdaResult} />);
+    expect(
+      screen.getByText(/FDA Drug-Label Checks \(OpenFDA\)/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/FDA Boxed Warning \(WARFARIN\)/i)
+    ).toBeInTheDocument();
+
     const plainResult: VerifiedTriageResponse = {
       chiefComplaint: "Mild seasonal sneezing",
       symptoms: [],
@@ -463,7 +500,7 @@ describe("MedBridge Component Flows & Accessibility", () => {
       },
     };
 
-    render(<TriageResultDashboard result={plainResult} />);
+    rerender(<TriageResultDashboard result={plainResult} />);
 
     expect(screen.getByText(/No distinct symptoms listed/i)).toBeInTheDocument();
     expect(
@@ -496,5 +533,127 @@ describe("MedBridge Component Flows & Accessibility", () => {
     const errorEl = screen.getByRole("alert");
     expect(errorEl.id).not.toBe("");
     expect(describedBy.split(" ")).toContain(errorEl.id);
+  });
+
+  it("handles voice permission/generic errors, speech throw, hi-IN language, dropzone sizes, and EsiBanner edge states", async () => {
+    const user = userEvent.setup();
+
+    let capturedOnError: ((e: { error: string }) => void) | null = null;
+    let capturedOnEnd: (() => void) | null = null;
+    class ControllableSpeechRecognition {
+      continuous = false;
+      interimResults = false;
+      lang = "";
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((e: { error: string }) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        capturedOnError = this.onerror;
+        capturedOnEnd = this.onend;
+      }
+      stop = vi.fn();
+    }
+    (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition =
+      ControllableSpeechRecognition;
+
+    const { unmount } = render(<TriageWorkspace />);
+
+    await user.selectOptions(
+      screen.getByLabelText(/Dictation language/i),
+      "hi-IN"
+    );
+    expect(
+      (screen.getByLabelText(/Dictation language/i) as HTMLSelectElement).value
+    ).toBe("hi-IN");
+
+    await user.click(screen.getByRole("button", { name: /Voice Input/i }));
+    act(() => {
+      capturedOnError?.({ error: "network" });
+      capturedOnEnd?.();
+    });
+    expect(screen.getByText(/Voice input interrupted/i)).toBeInTheDocument();
+
+    class ThrowingSpeechRecognition {
+      continuous = false;
+      interimResults = false;
+      lang = "";
+      onresult = null;
+      onerror = null;
+      onend = null;
+      start() {
+        throw new Error("Microphone busy");
+      }
+      stop = vi.fn();
+    }
+    (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition =
+      ThrowingSpeechRecognition;
+
+    await user.click(screen.getByRole("button", { name: /Voice Input/i }));
+    expect(
+      screen.getByText(/Unable to start microphone dictation/i)
+    ).toBeInTheDocument();
+    delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+    unmount();
+
+    // AttachmentDropzone KB/MB formatting + missing fileName fallback
+    const onRemove = vi.fn();
+    const { unmount: unmountDrop } = render(
+      <AttachmentDropzone
+        attachments={[
+          {
+            id: "a1",
+            mimeType: "audio/webm",
+            base64Data: "GkXf",
+            sizeBytes: 2048,
+          },
+          {
+            id: "a2",
+            mimeType: "application/pdf",
+            base64Data: "JVBERi0=",
+            fileName: "report.pdf",
+            sizeBytes: 2 * 1024 * 1024,
+          },
+          {
+            id: "a3",
+            mimeType: "audio/mpeg",
+            base64Data: "SUQz",
+            fileName: "clip.mp3",
+            sizeBytes: 512,
+          },
+        ]}
+        onAddAttachments={vi.fn().mockResolvedValue(undefined)}
+        onRemoveAttachment={onRemove}
+        attachmentError={null}
+        isProcessingFiles={false}
+        isSubmitting={false}
+      />
+    );
+    expect(screen.getByText(/2\.0 KB/i)).toBeInTheDocument();
+    expect(screen.getByText(/2\.00 MB/i)).toBeInTheDocument();
+    expect(screen.getByText(/512 B/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Remove attachment/i }));
+    expect(onRemove).toHaveBeenCalledWith("a1");
+    unmountDrop();
+
+    // EsiBanner empty medications with vitals + DEFAULT_ESI_VISUAL fallback + single SBAR tag fallback
+    expect(getEsiVisual(99).label).toMatch(/ESI Level 3/i);
+    const singleSbarResult: VerifiedTriageResponse = {
+      ...makeVerifiedEsi4(),
+      extractedMedications: [],
+      vitalRedFlags: ["BP 165/95"],
+      hospitalHandoffSummary: "S: Only one section.",
+    };
+    const { container: bannerContainer } = render(
+      <EsiBanner
+        result={singleSbarResult}
+        verificationBadgeLabel="VERIFIED"
+        verificationBadgeClass="border-[#047857]"
+        resultsHeadingRef={{ current: null }}
+      />
+    );
+    expect(bannerContainer.textContent).toContain("None identified");
+
+    render(<TriageResultDashboard result={singleSbarResult} />);
+    expect(screen.getByText("S: Only one section.")).toBeInTheDocument();
   });
 });

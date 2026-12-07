@@ -268,4 +268,159 @@ describe("TriageWorkspace", () => {
       );
     });
   });
+
+  it("handles invalid age submit focus, attachment undo clear, Select Files click, image thumbnails, and Edit Intake Notes focus", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:img-undo");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+
+    class MockImg {
+      naturalWidth = 640;
+      naturalHeight = 480;
+      onload: (() => void) | null = null;
+      set src(_v: string) {
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal("Image", MockImg);
+
+    class MockFileReader {
+      result = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0]).toString("base64")}`;
+      onload: (() => void) | null = null;
+      readAsDataURL() {
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal("FileReader", MockFileReader);
+
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({ matches: true })
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(makeCriticalResponse()), {
+        status: 200,
+        headers: { "Content-Type": "application/json", "X-Cache": "MISS" },
+      })
+    );
+
+    const { container } = render(<TriageWorkspace />);
+    const narrative = screen.getByLabelText(/Patient Narrative/i);
+    const ageInput = screen.getByLabelText(/Age \(years\)/i);
+
+    // Invalid age blocks submit and moves focus to age input
+    await user.type(narrative, "Chest discomfort since noon");
+    await user.type(ageInput, "200");
+    await user.click(
+      screen.getByRole("button", { name: /Run Triage Verification/i })
+    );
+    expect(ageInput).toHaveFocus();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Fix age and attach an image
+    await user.clear(ageInput);
+    await user.type(ageInput, "58");
+    const selectBtn = screen.getByRole("button", { name: /Select Files/i });
+    await user.click(selectBtn);
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const jpgFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "ecg.jpg", {
+      type: "image/jpeg",
+    });
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.change(fileInput, { target: { files: [jpgFile] } });
+    await waitFor(() => {
+      expect(screen.getByText("ecg.jpg")).toBeInTheDocument();
+    });
+
+    // Clear Form and Undo Clear restores both narrative and attachment
+    await user.click(screen.getByRole("button", { name: /Clear Form/i }));
+    expect(screen.queryByText("ecg.jpg")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Undo Clear/i }));
+    expect(screen.getByText("ecg.jpg")).toBeInTheDocument();
+    expect((narrative as HTMLTextAreaElement).value).toContain("Chest discomfort");
+
+    // Submit valid form -> Edit Intake Notes returns focus to narrative
+    await user.click(
+      screen.getByRole("button", { name: /Run Triage Verification/i })
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /ESI Level 1/i })
+      ).toBeInTheDocument();
+    });
+
+    await user.click(
+      screen.getByRole("button", { name: /Edit Intake Notes/i })
+    );
+    expect(narrative).toHaveFocus();
+  });
+
+  it("handles attachment read rejection, mobile scroll, sequential copies, and timer cleanup", async () => {
+    const user = userEvent.setup();
+    const attachmentMod = await import("@/lib/attachmentProcessing");
+    vi.spyOn(attachmentMod, "processAttachmentFiles").mockRejectedValueOnce(
+      new Error("Disk I/O error")
+    );
+    Object.defineProperty(window, "innerWidth", {
+      value: 390,
+      configurable: true,
+    });
+    const scrollIntoViewMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
+    const { container, unmount } = render(<TriageWorkspace />);
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const { fireEvent } = await import("@testing-library/react");
+    const pdfFile = new File(["%PDF-1.7"], "lab.pdf", { type: "application/pdf" });
+    fireEvent.change(fileInput, { target: { files: [pdfFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /Unable to read one of the selected files/i
+      );
+    });
+
+    // Clear and re-fill allergies + meds to exercise remaining field handlers & timer reset
+    const meds = screen.getByLabelText(/Current Medications/i);
+    await user.type(meds, "Metformin");
+    await user.type(screen.getByLabelText(/Known Allergies/i), "Sulfa");
+    await user.click(screen.getByRole("button", { name: /Clear Form/i }));
+    await user.type(meds, "Atorvastatin");
+    await user.click(screen.getByRole("button", { name: /Clear Form/i }));
+    await user.click(screen.getByRole("button", { name: /Undo Clear/i }));
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(makeCriticalResponse()), {
+        status: 200,
+        headers: { "Content-Type": "application/json", "X-Cache": "MISS" },
+      })
+    );
+    await user.type(
+      screen.getByLabelText(/Patient Narrative/i),
+      "Patient with crushing chest pain"
+    );
+    await user.click(
+      screen.getByRole("button", { name: /Run Triage Verification/i })
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /ESI Level 1/i })
+      ).toBeInTheDocument();
+    });
+
+    expect(scrollIntoViewMock).toHaveBeenCalled();
+
+    // Two sequential copies hit copyTimerRef reset branch
+    await user.click(screen.getByRole("button", { name: /Copy Script/i }));
+    await user.click(screen.getByRole("button", { name: /Copy SBAR/i }));
+    unmount();
+  });
 });

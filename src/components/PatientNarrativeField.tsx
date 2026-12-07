@@ -66,6 +66,7 @@ export function PatientNarrativeField({
             className="min-h-[40px] rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-2 py-1 font-mono text-[11px] font-medium text-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-50 sm:min-h-[34px]"
           >
             <option value="en-IN">en-IN</option>
+            <option value="hi-IN">hi-IN (Hindi)</option>
             <option value="en-US">en-US</option>
           </select>
           <button

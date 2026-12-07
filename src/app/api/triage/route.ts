@@ -10,6 +10,7 @@ import {
   analyzeClinicalTriage,
   GeminiServiceError,
 } from "@/services/geminiService";
+import { verifyMedicationsWithOpenFda } from "@/services/openFdaService";
 
 export const maxDuration = 60;
 export const MAX_REQUEST_BODY_BYTES = 18 * 1024 * 1024; // ~3 x 4 MB base64 + metadata overhead
@@ -116,11 +117,65 @@ function extractClientIp(request: NextRequest): string {
   return "anonymous";
 }
 
+function parseNormalizedOrigin(raw: string): URL | null {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function isAllowedOrigin(request: NextRequest): boolean {
+  const originHeader = request.headers.get("origin")?.trim();
+  if (!originHeader) {
+    return true;
+  }
+
+  const parsedOrigin = parseNormalizedOrigin(originHeader);
+  if (!parsedOrigin) {
+    return false;
+  }
+
+  const rawAllowlist = process.env.ALLOWED_ORIGINS?.trim();
+  if (rawAllowlist) {
+    for (const candidate of rawAllowlist.split(",")) {
+      const normalized = parseNormalizedOrigin(candidate.trim());
+      if (normalized && normalized.origin === parsedOrigin.origin) {
+        return true;
+      }
+    }
+  }
+
+  const requestHost = (
+    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    request.headers.get("host")?.trim() ||
+    request.nextUrl.host
+  ).toLowerCase();
+
+  return Boolean(requestHost) && parsedOrigin.host.toLowerCase() === requestHost;
+}
+
 /**
- * Processes multimodal clinical triage requests through Content-Type verification, rate limiting,
- * schema validation, bounded response caching, Gemini structured extraction, and deterministic verification.
+ * Processes multimodal clinical triage requests through Origin check, Content-Type verification,
+ * rate limiting, schema validation, bounded response caching, Gemini extraction, and deterministic verification.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  if (!isAllowedOrigin(request)) {
+    return jsonNoStore(
+      {
+        error: {
+          code: "FORBIDDEN",
+          message: "Cross-origin triage requests are not permitted.",
+        },
+      },
+      { status: 403 }
+    );
+  }
+
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("application/json")) {
     return jsonNoStore(
@@ -227,7 +282,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       request.signal
     );
     const verified = verifyClinicalTriage(extraction, validatedRequest);
-    const validatedResponse = VerifiedTriageResponseSchema.parse(verified);
+    const fdaDrugAlerts = await verifyMedicationsWithOpenFda(
+      extraction.extractedMedications,
+      request.signal
+    );
+    const enrichedVerified =
+      fdaDrugAlerts.length > 0
+        ? {
+            ...verified,
+            verification: {
+              ...verified.verification,
+              fdaDrugAlerts,
+            },
+          }
+        : verified;
+    const validatedResponse = VerifiedTriageResponseSchema.parse(enrichedVerified);
 
     setCachedTriage(validatedRequest, validatedResponse);
 

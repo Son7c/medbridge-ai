@@ -39,7 +39,7 @@ interface WindowWithSpeech extends Window {
   webkitSpeechRecognition?: SpeechRecognitionConstructor;
 }
 
-export type DictationLanguage = "en-IN" | "en-US";
+export type DictationLanguage = "en-IN" | "hi-IN" | "en-US";
 
 export function useVoiceDictation(
   rawInput: string,
