@@ -491,4 +491,229 @@ describe("verifyClinicalTriage", () => {
     expect(benignDistressNegation.esiLevel).toBe(4);
     expect(benignDistressNegation.verification.status).toBe("VERIFIED");
   });
+
+  it("handles SpO2 boundaries, isolated chest pain, regex meta-char allergies, longest-agent match, and action/dispatch preservation", () => {
+    // SpO2 = 90% must NOT escalate; SpO2 = 0% MUST escalate; non-matching chest pain alone without autonomic signs stays VERIFIED
+    const spo2Boundary = verifyClinicalTriage(
+      makeBaseExtraction({ esiLevel: 3, vitalRedFlags: ["SpO2 90%"], symptoms: ["chest pain"] }),
+      makeBaseRequest({ rawInput: "Mild chest pain at rest, pulse ox reads 90%" })
+    );
+    expect(spo2Boundary.esiLevel).toBe(3);
+    expect(spo2Boundary.verification.status).toBe("VERIFIED");
+    expect(spo2Boundary.symptoms).toEqual(["chest pain"]);
+    expect(spo2Boundary.vitalRedFlags).toEqual(["SpO2 90%"]);
+    expect(spo2Boundary.extractedMedications).toEqual(["Paracetamol"]);
+    expect(spo2Boundary.extractedAllergies).toEqual([]);
+    expect(spo2Boundary.immediateActions).toHaveLength(1);
+    expect(spo2Boundary.emergencyDispatchScript).not.toMatch(/^URGENT EMS ESCALATION/);
+
+    const spo2Zero = verifyClinicalTriage(
+      makeBaseExtraction({ esiLevel: 3, vitalRedFlags: ["SpO2 0%"] }),
+      makeBaseRequest({ rawInput: "Pulse ox reads 0%" })
+    );
+    expect(spo2Zero.esiLevel).toBe(1);
+    expect(spo2Zero.verification.status).toBe("CRITICAL_OVERRIDE");
+
+    // Negation stripping preserves word boundary before SpO2 pivot
+    const pivotSpaceCheck = verifyClinicalTriage(
+      makeBaseExtraction({ esiLevel: 3 }),
+      makeBaseRequest({ rawInput: "chest no fever spo2 85%" })
+    );
+    expect(pivotSpaceCheck.esiLevel).toBe(1);
+    expect(pivotSpaceCheck.verification.status).toBe("CRITICAL_OVERRIDE");
+
+    // Exact confidence threshold 0.65 passes as VERIFIED; 0.64 flags review with formatted warning
+    const exactConfidence = verifyClinicalTriage(
+      makeBaseExtraction({ confidenceScore: 0.65, esiLevel: 3 }),
+      makeBaseRequest({ rawInput: "Mild abdominal cramp" })
+    );
+    expect(exactConfidence.verification.status).toBe("VERIFIED");
+    expect(exactConfidence.verification.warnings).toEqual([]);
+
+    const belowConfidence = verifyClinicalTriage(
+      makeBaseExtraction({ confidenceScore: 0.64, esiLevel: 3 }),
+      makeBaseRequest({ rawInput: "Mild abdominal cramp" })
+    );
+    expect(belowConfidence.verification.warnings).toEqual([
+      "Low extraction confidence (0.64 < 0.65); clinician review recommended.",
+    ]);
+
+    // Allergy normalization ("Allergic to ..."), blank allergy ignore, member-as-allergy match, longest agent match, and CRITICAL_OVERRIDE precedence over allergy conflict
+    const allergyEdge = verifyClinicalTriage(
+      makeBaseExtraction({
+        esiLevel: 2,
+        symptoms: ["anaphylaxis"],
+        extractedMedications: ["Amoxicillin-clavulanate", "Cephalexin"],
+        extractedAllergies: ["   ", "Allergic to Amoxicillin"],
+        immediateActions: [
+          {
+            step: 1,
+            instruction: "Monitor airway patency closely.",
+            urgency: "IMMEDIATE",
+          },
+          {
+            step: 2,
+            instruction: "Call 108 immediately and monitor airway.",
+            urgency: "IMMEDIATE",
+          },
+        ],
+        emergencyDispatchScript: "Call 108 ALS ambulance now.",
+      }),
+      makeBaseRequest({
+        rawInput: "Anaphylaxis after taking amoxicillin",
+        patientContext: {
+          knownAllergies: ["Drug (Test+)", "Penicillin"],
+        },
+      })
+    );
+    expect(allergyEdge.esiLevel).toBe(1);
+    expect(allergyEdge.verification.status).toBe("CRITICAL_OVERRIDE");
+    expect(allergyEdge.extractedAllergies).toEqual(["   ", "Allergic to Amoxicillin"]);
+    expect(allergyEdge.verification.warnings).toContain(
+      `${allergyEdge.verification.allergyConflicts.length} potential medication-allergy conflict(s) detected.`
+    );
+    expect(
+      allergyEdge.verification.allergyConflicts.some((c) =>
+        /amoxicillin-clavulanate, Penicillins/.test(c)
+      )
+    ).toBe(true);
+    // Existing Call 108 in step 2 and positive non-negated dispatch script are preserved without prepending duplicate Step 1
+    expect(allergyEdge.immediateActions).toHaveLength(2);
+    expect(allergyEdge.immediateActions[1]?.instruction).toBe(
+      "Call 108 immediately and monitor airway."
+    );
+    expect(allergyEdge.emergencyDispatchScript).toBe("Call 108 ALS ambulance now.");
+
+    // Direct regex-metacharacter unmapped allergy, member-only allergy -> cross-class med, whitespace/suffix trimming, clause joining, and missing patientContext fallback guards
+    const fixedDate = new Date("2026-12-08T01:00:00.000Z");
+    const directRegexAllergy = verifyClinicalTriage(
+      makeBaseExtraction({
+        extractedMedications: ["Med.A-v2 10mg", "MedXA-v2 10mg", "Ampicillin"],
+        extractedAllergies: [
+          "Allergic   to   Med.A-v2   allergy",
+          "Allergic to Amoxicillin reaction",
+        ],
+        immediateActions: [
+          {
+            step: 1,
+            instruction: "Avoid Aspirin.. give Paracetamol;   give Cephalexin.",
+            urgency: "STANDARD",
+          },
+        ],
+      }),
+      makeBaseRequest({
+        rawInput: "Rash after medication",
+      }),
+      fixedDate
+    );
+    expect(directRegexAllergy.verification.verifiedAt).toBe("2026-12-08T01:00:00.000Z");
+    expect(directRegexAllergy.verification.allergyConflicts).toContain(
+      'Medication "Med.A-v2 10mg" conflicts with documented allergy "Allergic   to   Med.A-v2   allergy".'
+    );
+    expect(directRegexAllergy.verification.allergyConflicts).toContain(
+      'Medication "Ampicillin" (ampicillin, Penicillins) conflicts with documented allergy "Allergic to Amoxicillin reaction".'
+    );
+    expect(
+      directRegexAllergy.verification.allergyConflicts.some((c) =>
+        /^Action step 1 \("Avoid Aspirin\.\. give Paracetamol;   give Cephalexin\."\)/.test(c)
+      )
+    ).toBe(false);
+
+    // Missing patientContext fallback guards (knownAllergies ?? [] and currentMedications ?? [])
+    const missingContextNoFalsePositive = verifyClinicalTriage(
+      makeBaseExtraction({
+        extractedMedications: ["Stryker was here"],
+        extractedAllergies: [],
+      }),
+      makeBaseRequest({ rawInput: "Mild fever" })
+    );
+    expect(missingContextNoFalsePositive.verification.allergyConflicts).toEqual([]);
+
+    const missingCurrentMedsNoFalsePositive = verifyClinicalTriage(
+      makeBaseExtraction({
+        extractedMedications: [],
+        extractedAllergies: [],
+      }),
+      makeBaseRequest({
+        rawInput: "Mild fever",
+        patientContext: { knownAllergies: ["Stryker was here"] },
+      })
+    );
+    expect(missingCurrentMedsNoFalsePositive.verification.allergyConflicts).toEqual([]);
+
+    const mixedOnly = verifyClinicalTriage(
+      makeBaseExtraction({
+        extractedMedications: [],
+        immediateActions: [
+          {
+            step: 1,
+            instruction: "Avoid Aspirin.. give Ibuprofen; give Naproxen.",
+            urgency: "STANDARD",
+          },
+          {
+            step: 2,
+            instruction: "Avoid Ibuprofen; give Aspirin.",
+            urgency: "STANDARD",
+          },
+        ],
+      }),
+      makeBaseRequest({
+        rawInput: "Mild fever",
+        patientContext: { knownAllergies: ["NSAIDs"] },
+      })
+    );
+    expect(mixedOnly.verification.allergyConflicts).toEqual([
+      'Action step 1 ("Avoid Aspirin.. give Ibuprofen; give Naproxen.") (ibuprofen, NSAIDs) conflicts with documented allergy "NSAIDs".',
+      'Action step 2 ("Avoid Ibuprofen; give Aspirin.") (aspirin, NSAIDs) conflicts with documented allergy "NSAIDs".',
+    ]);
+
+    // Verify blank allergy-only input (no actual allergen chars) yields zero conflicts even with medications
+    const blankAllergyOnly = verifyClinicalTriage(
+      makeBaseExtraction({
+        extractedMedications: ["Amoxicillin"],
+        extractedAllergies: ["   "],
+      }),
+      makeBaseRequest({ rawInput: "Mild fever" })
+    );
+    expect(blankAllergyOnly.verification.allergyConflicts).toEqual([]);
+
+    // Verify normalizeAllergyLabel ^allergic anchor, $ suffix anchor, multi-space whitespace trimming, and comma/semicolon clause joining
+    const anchorNormalization = verifyClinicalTriage(
+      makeBaseExtraction({
+        extractedMedications: [
+          "Non allergic to NovelZ",
+          "NovelZ allergy history",
+          "TrimMed",
+          "EdgeDrug",
+        ],
+        extractedAllergies: [
+          "Non allergic to NovelZ",
+          "NovelZ allergy history",
+          "Allergic  to  TrimMed",
+          "EdgeDrug  allergy",
+        ],
+        immediateActions: [
+          {
+            step: 1,
+            instruction: "Avoid TrimMed , give TrimMed; Observe",
+            urgency: "STANDARD",
+          },
+          {
+            step: 2,
+            instruction: "Avoid EdgeDrug,give EdgeDrug",
+            urgency: "STANDARD",
+          },
+        ],
+      }),
+      makeBaseRequest({ rawInput: "Mild rash" })
+    );
+    expect(anchorNormalization.verification.allergyConflicts).toEqual([
+      'Medication "Non allergic to NovelZ" conflicts with documented allergy "Non allergic to NovelZ".',
+      'Medication "NovelZ allergy history" conflicts with documented allergy "NovelZ allergy history".',
+      'Medication "TrimMed" conflicts with documented allergy "Allergic  to  TrimMed".',
+      'Action step 1 ("Avoid TrimMed , give TrimMed; Observe") conflicts with documented allergy "Allergic  to  TrimMed".',
+      'Medication "EdgeDrug" conflicts with documented allergy "EdgeDrug  allergy".',
+      'Action step 2 ("Avoid EdgeDrug,give EdgeDrug") conflicts with documented allergy "EdgeDrug  allergy".',
+    ]);
+  });
 });

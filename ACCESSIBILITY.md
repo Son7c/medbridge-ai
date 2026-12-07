@@ -39,8 +39,8 @@ MedBridge AI targets **WCAG 2.2 Level AA** compliance so patients, caregivers, a
 
 ## Automated Accessibility Verification
 
-- **`vitest-axe` Audit Suite:** Automated WCAG 2.1 AA checks run offline in CI/test runs across:
+- **`vitest-axe` Audit Suite (`15` files / `110` tests passing via `npm run test:coverage`):** Automated WCAG 2.1 AA checks run offline in CI/test runs with `0` violations across:
   - Full `HomePage` landmarks and emergency header links (`src/app/__tests__/HomePage.test.tsx`)
   - Empty initial intake state and `CRITICAL_OVERRIDE` (ESI Level 1) dashboard (`src/components/__tests__/TriageWorkspace.test.tsx`)
   - `VERIFIED` (ESI Level 4) and `FLAGGED_FOR_REVIEW` (ESI Level 2) dashboards (`src/components/__tests__/TriageComponents.test.tsx`)
-- **Playwright + `@axe-core/playwright` E2E WCAG 2.2 AA Suite (`e2e/triage.spec.ts`):** `6` passing tests across `desktop-chromium` (`Desktop Chrome`) and `mobile-chromium` (`Pixel 7`) verifying keyboard `Tab` focus on the skip link, `CRITICAL_OVERRIDE` ESI 1 triage, `Call 108` / `Call 112` links, OpenFDA display, SBAR/JSON toggles, `502`/`503` retry recovery, zero horizontal overflow, and `0` WCAG 2.2 AA violations.
+- **Playwright + `@axe-core/playwright` E2E WCAG 2.2 AA Suite (`e2e/triage.spec.ts`):** `6` passing tests across `desktop-chromium` (`Desktop Chrome`) and `mobile-chromium` (`Pixel 7`) verifying keyboard `Tab` focus on the skip link, `CRITICAL_OVERRIDE` ESI 1 triage, `Call 108` / `Call 112` links, OpenFDA display, SBAR/JSON toggles, `502`/`503` retry recovery, zero horizontal overflow, and `0` WCAG 2.2 AA violations. See [`docs/TRACEABILITY.md`](./docs/TRACEABILITY.md) for the complete verification matrix.

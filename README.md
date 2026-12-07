@@ -92,12 +92,16 @@ Every AI extraction passes through three pure, auditable safety checks:
 - **Client Image Compression & Incremental Caching:** Canvas resizing (`<= 1280px` longest edge across landscape and tall portrait images, `<= 0.8` quality, true MIME detection, white fill before PNG-to-JPEG fallback) paired with incremental SHA-256 LRU+TTL hashing (`50` entries, `5` min) avoids large string allocations and minimizes duplicate tokens.
 
 - **Concurrent OpenFDA Verification & Graceful Fallback:** `verifyMedicationsWithOpenFda` queries OpenFDA drug labels concurrently for up to 3 deduplicated medications with dosage/punctuation sanitization, a `3500ms` composed `AbortSignal.timeout`, and Zod validation, degrading cleanly to `UNVERIFIED` records if OpenFDA is offline (`LIVE_FDA_VERIFICATION_ENABLED=false` skips external lookups in E2E/offline runs).
+- **Engine Throughput Benchmark (`npm run perf:benchmark`):** `500` deterministic `verifyClinicalTriage` iterations execute in `73.6 ms` (`0.1472 ms/run`, `1.21 MB` heap delta).
 
 ### Testing & CI
 
-- **Offline-Runnable Vitest Suite & Coverage:** 15 test files covering 109 deterministic tests across schemas, magic-byte validation, clinical verification & negation rules, OpenFDA label verification/fallback, PII-redacting logger, rate limiting, LRU/TTL caching, image compression & attachment processing, mocked Gemini service retry/fallback/error/timeout/abort handling, API routes (`200`, `400`, `403`, `413`, `415`, `429`, `499`, `500`, `502`, `504`), draft storage hooks, and UI workflows (`vitest.config.mts`, `src/test/setup.ts`). V8 coverage measures `96.74%` statements, `90.1%` branches, `97%` functions, and `97.56%` lines (enforcing `95% / 90% / 95% / 95%` thresholds via `npm run test:coverage`).
-- **Playwright E2E & WCAG 2.2 AA Audit (`e2e/triage.spec.ts`):** 6 E2E tests across `desktop-chromium` (`Desktop Chrome`) and `mobile-chromium` (`Pixel 7`) verifying Tab skip-link focus, layout overflow (`0`), `CRITICAL_OVERRIDE` ESI 1 triage flow, `Call 108` / `Call 112` `tel:` links, OpenFDA display, SBAR/JSON toggles, `502`/`503` retry recovery, and `0` `@axe-core/playwright` WCAG 2.2 AA violations.
-- **Automated Quality, Architecture & CI Gates (`.github/workflows/ci.yml`):** GitHub Actions runs `npm run verify` (`format:check`, `lint` with `complexity <= 12` & `max-depth <= 3`, `typecheck`, `depcruise` architecture boundaries, `knip` dead-code check, `jscpd` clone check `< 3%`, `test:coverage`, `npm audit --audit-level=high`, `scripts/check-secrets.mjs`, and Next.js build), `npm run perf:benchmark`, and `npm run test:e2e` on Node 22.
+See [`docs/TRACEABILITY.md`](./docs/TRACEABILITY.md) for the complete 6-pillar evaluation traceability matrix.
+
+- **Offline-Runnable Vitest Suite & Coverage:** `15` test files covering `110` deterministic tests across schemas, magic-byte validation, clinical verification & negation rules, OpenFDA label verification/fallback, PII-redacting logger, rate limiting, LRU/TTL caching, image compression & attachment processing, mocked Gemini service retry/fallback/error/timeout/abort handling, API routes (`200`, `400`, `403`, `413`, `415`, `429`, `499`, `500`, `502`, `504`), draft storage hooks, and UI workflows (`vitest.config.mts`, `src/test/setup.ts`). V8 coverage measures `97.05%` statements, `90.5%` branches, `97.35%` functions, and `97.79%` lines (`100%` lines/functions/statements and `98.11%` branches in `src/engine/verificationEngine.ts`), enforcing `95% / 90% / 95% / 95%` thresholds via `npm run test:coverage`.
+- **StrykerJS Mutation Testing (`stryker.config.mjs`):** `npm run test:mutation` runs StrykerJS (`vitest` runner, `perTest` coverage analysis, `ignoreStatic: true`) against `src/engine/verificationEngine.ts`, achieving a **`97.50%` total mutation score** (`97.99%` covered · `194` killed, `1` timeout, `4` survived, `1` no coverage across `200` tested behavioral mutants; thresholds `high: 90`, `low: 85`, `break: 85`).
+- **Playwright E2E & WCAG 2.2 AA Audit (`e2e/triage.spec.ts`):** `6` E2E tests across `desktop-chromium` (`Desktop Chrome`) and `mobile-chromium` (`Pixel 7`) verifying Tab skip-link focus, layout overflow (`0`), `CRITICAL_OVERRIDE` ESI 1 triage flow, `Call 108` / `Call 112` `tel:` links, OpenFDA display, SBAR/JSON toggles, `502`/`503` retry recovery, and `0` `@axe-core/playwright` WCAG 2.2 AA violations.
+- **Automated Quality, Architecture & CI Gates (`.github/workflows/ci.yml`):** GitHub Actions runs `npm run verify` (`format:check`, `lint` with `complexity <= 12` & `max-depth <= 3`, `typecheck`, `depcruise` with `0` violations across `61` modules / `141` dependencies, `knip` with `0` issues, `jscpd` at `1.11%` duplicated lines < `3%`, `test:coverage`, `npm audit --audit-level=high` with `0` high/critical findings, `scripts/check-secrets.mjs` across `67` tracked files, and Next.js 16.5.0 build), `npm run perf:benchmark`, `npm run test:e2e`, and `npm run test:mutation` on Node 22.
 
 ---
 
@@ -163,18 +167,21 @@ npm run format:check && npm run lint
 # 2. Strict TypeScript, architecture boundaries, dead code & duplication gates
 npm run typecheck && npm run check:architecture && npm run check:unused && npm run check:duplication
 
-# 3. Full offline unit, route, component, hook, and vitest-axe test suite (109 tests)
+# 3. Full offline unit, route, component, hook, and vitest-axe test suite (110 tests)
 npm test
 
 # 4. Run full suite with V8 code coverage thresholds (95% stmts/funcs/lines, 90% branches)
 npm run test:coverage
 
-# 5. Security dependency audit + repository secret scan
+# 5. StrykerJS mutation testing on clinical verification engine (97.50% score)
+npm run test:mutation
+
+# 6. Security dependency audit + repository secret scan
 npm run security:check
 
-# 6. Full verification pipeline & deterministic throughput benchmark
+# 7. Full verification pipeline & deterministic throughput benchmark
 npm run verify && npm run perf:benchmark
 
-# 7. Playwright Desktop + Mobile E2E & WCAG 2.2 AA suite (6 tests)
+# 8. Playwright Desktop + Mobile E2E & WCAG 2.2 AA suite (6 tests)
 npm run test:e2e
 ```

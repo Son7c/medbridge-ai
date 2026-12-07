@@ -43,7 +43,7 @@ MedBridge AI processes sensitive, unstructured health narratives and clinical me
   - `Permissions-Policy: camera=(), geolocation=(), microphone=(self)`
   - `Cross-Origin-Opener-Policy: same-origin`
   - `Cross-Origin-Resource-Policy: same-origin`
-- **Dependency & Secret Hygiene:** `npm run security:check` executes `npm audit --audit-level=high` (`0` vulnerabilities) and `node scripts/check-secrets.mjs`, gated automatically in `.github/workflows/ci.yml`.
+- **Dependency & Secret Hygiene:** `npm run security:check` executes `npm audit --audit-level=high` (`0` high or critical vulnerabilities; 5 moderate transitive dev-dependency advisories in Stryker's `minimatch` and Playwright's `qs`) and `node scripts/check-secrets.mjs` (`67` tracked files checked), gated automatically in `.github/workflows/ci.yml` alongside `110` offline unit/route tests (`15` files) and `6` Playwright E2E security/flow checks. See [`docs/TRACEABILITY.md`](./docs/TRACEABILITY.md) for the full rubric traceability matrix.
 
 ---
 

@@ -15,6 +15,7 @@
     "perf:benchmark": "node scripts/benchmark-triage.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:mutation": "stryker run",
     "test:e2e": "playwright test",
     "security:check": "npm audit --audit-level=high && node scripts/check-secrets.mjs",
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm run check:architecture && npm run check:unused && npm run check:duplication && npm run test:coverage && npm run security:check && npm run build"
@@ -31,6 +32,8 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.2",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

@@ -156,12 +156,9 @@ function hasLowSpO2Reading(text: string): boolean {
   SPO2_NUMERIC_PATTERN.lastIndex = 0;
   let match: RegExpExecArray | null = SPO2_NUMERIC_PATTERN.exec(text);
   while (match !== null) {
-    const rawValue = match[1];
-    if (rawValue !== undefined) {
-      const parsed = Number.parseInt(rawValue, 10);
-      if (!Number.isNaN(parsed) && parsed >= 0 && parsed < 90) {
-        return true;
-      }
+    const parsed = Number.parseInt(match[1] ?? "", 10);
+    if (parsed < 90) {
+      return true;
     }
     match = SPO2_NUMERIC_PATTERN.exec(text);
   }
@@ -213,11 +210,10 @@ function escapeRegExp(value: string): string {
 }
 
 function containsWholeTerm(haystack: string, term: string): boolean {
-  const trimmed = term.trim();
-  if (trimmed.length === 0) {
+  if (term.length === 0) {
     return false;
   }
-  const pattern = new RegExp(`\\b${escapeRegExp(trimmed)}\\b`, "i");
+  const pattern = new RegExp(`\\b${escapeRegExp(term)}\\b`, "i");
   return pattern.test(haystack);
 }
 
@@ -225,8 +221,7 @@ function normalizeAllergyLabel(allergy: string): string {
   return allergy
     .trim()
     .replace(/^allergic\s+to\s+/i, "")
-    .replace(/\s+(?:allergy|allergies|reaction|intolerance)$/i, "")
-    .trim();
+    .replace(/\s+(?:allergy|allergies|reaction|intolerance)$/i, "");
 }
 
 function findDrugClassMatches(normalizedAllergy: string): readonly DrugClassEntry[] {
@@ -246,10 +241,9 @@ const NEGATED_CLINICAL_CLAUSE_PATTERN =
 function extractAffirmativeActionClauses(instruction: string): string {
   return instruction
     .split(
-      /[.;]+|\b(?:but|however|instead)\b|\s*,\s*(?=(?:give|administer|start|take|use|prescribe|offer|switch)\b)/i
+      /[.;]|\b(?:but|however|instead)\b|\s*,\s*(?=(?:give|administer|start|take|use|prescribe|offer|switch)\b)/i
     )
-    .map((clause) => clause.trim())
-    .filter((clause) => clause.length > 0 && !ACTION_CONTRAINDICATION_PATTERN.test(clause))
+    .filter((clause) => !ACTION_CONTRAINDICATION_PATTERN.test(clause))
     .join("; ");
 }
 
@@ -278,9 +272,6 @@ function collectConflictsForAllergy(
   conflicts: Set<string>
 ): void {
   const normalizedAllergy = normalizeAllergyLabel(rawAllergy);
-  if (normalizedAllergy.length === 0) {
-    return;
-  }
 
   const matchingClasses = findDrugClassMatches(normalizedAllergy);
   if (matchingClasses.length === 0) {
@@ -312,9 +303,6 @@ function detectAllergyConflicts(extraction: ClinicalExtraction, request: TriageR
     ...(request.patientContext?.knownAllergies ?? []),
     ...extraction.extractedAllergies,
   ];
-  if (allergies.length === 0) {
-    return [];
-  }
 
   const candidateTexts: readonly { label: string; text: string }[] = [
     ...extraction.extractedMedications.map((med) => ({
@@ -325,12 +313,10 @@ function detectAllergyConflicts(extraction: ClinicalExtraction, request: TriageR
       label: `Current medication "${med}"`,
       text: med,
     })),
-    ...extraction.immediateActions
-      .map((action) => ({
-        label: `Action step ${action.step} ("${action.instruction}")`,
-        text: extractAffirmativeActionClauses(action.instruction),
-      }))
-      .filter((entry) => entry.text.length > 0),
+    ...extraction.immediateActions.map((action) => ({
+      label: `Action step ${action.step} ("${action.instruction}")`,
+      text: extractAffirmativeActionClauses(action.instruction),
+    })),
   ];
 
   const conflicts = new Set<string>();
