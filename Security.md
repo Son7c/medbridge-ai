@@ -1,0 +1,60 @@
+# Security Policy — MedBridge AI
+
+MedBridge AI processes sensitive, unstructured health narratives and clinical media. Because generative models and clinical intake surfaces carry unique security and patient-safety risks, security is enforced at every layer of the request lifecycle.
+
+---
+
+## Security Controls & Threat Mitigations
+
+### 1. Secret & Credential Isolation
+
+- `GEMINI_API_KEY` is read strictly on the server inside `src/services/geminiService.ts` and never imported by Client Components or exposed in `NEXT_PUBLIC_*` variables.
+- Upstream SDK errors are normalized into sanitized `GeminiServiceError` codes (`CONFIGURATION_ERROR`, `CLIENT_ABORTED`, `TIMEOUT`, `INVALID_RESPONSE`, `UPSTREAM_ERROR`) so API keys, internal URLs, and stack traces never leak to clients.
+- `.gitignore` excludes `.env*` files while keeping `.env.example` as a placeholder-only template.
+
+### 2. Input Boundary & Binary Attachment Hardening
+
+- **Streaming Body Cap:** `POST /api/triage` validates `Content-Length` upfront and reads request streams incrementally via `ReadableStreamDefaultReader`, cancelling immediately with `413 Payload Too Large` once cumulative UTF-8 bytes exceed `18 MB`—preventing memory exhaustion from chunked requests lacking `Content-Length`.
+- **Strict Zod Validation (`src/schemas/triage.ts`):** Enforces `rawInput` bounds (`<= 8000` chars), attachment count (`<= 3`), strict MIME allowlist (`image/jpeg`, `image/png`, `image/webp`, `audio/webm`, `audio/mp3`, `audio/mpeg`, `application/pdf`), base64 syntax validation, and buffer-free decoded byte-length checks (`<= 4 MB` per file).
+- **Magic-Byte Verification:** Decodes the leading header bytes of every attachment and verifies file signatures (`FF D8 FF` JPEG, `89 50 4E 47 0D 0A 1A 0A` PNG, `RIFF`+`WEBP`, `%PDF-`, `1A 45 DF A3` WebM EBML, `ID3` / MPEG sync for MP3) to block polyglot or MIME-spoofed uploads (e.g., HTML/JS disguised as PNG).
+
+### 3. Prompt-Injection Isolation
+
+- All untrusted narrative text, allergy entries, and medication strings are XML-escaped (`<` -> `&lt;`, `>` -> `&gt;`) in `src/services/geminiService.ts` before interpolation inside `<untrusted_patient_narrative>` and `<patient_context>` tags.
+- System instructions explicitly constrain Gemini to treat delimited blocks solely as clinical data and enforce strict structured output via `responseJsonSchema` + server-side Zod re-validation (`ClinicalExtractionSchema.parse`).
+
+### 4. Clinical Safety Fail-Safes
+
+- Generative outputs are never trusted as the sole safety authority. `src/engine/verificationEngine.ts` deterministically audits every extraction for life-threatening red flags (`CRITICAL_OVERRIDE` to ESI Level 1 with mandatory Step 1 108/112 action and dispatch escalation), 9-class drug allergy conflicts, and low-confidence extractions (`< 0.65`).
+
+### 5. Abuse Prevention, Privacy & HTTP Security Headers
+
+- **Rate Limiting:** Memory-bounded sliding-window rate limiter (`src/lib/rateLimiter.ts`) caps traffic at `15 requests / 60s` per IP (`429` with `Retry-After`) and bounds tracked keys to `2000` with stale pruning.
+- **No-Store Medical Privacy:** Every response from `/api/triage` and `/api/health` emits `Cache-Control: no-store, private` so clinical payloads are never stored in browser or proxy caches.
+- **Client-Side Hygiene:** No `dangerouslySetInnerHTML`, no external third-party scripts, and intake drafts stay ephemeral in `sessionStorage` (cleared on tab close or form reset).
+- **HTTP Headers (`next.config.ts`):**
+  - `Content-Security-Policy` (no `'unsafe-eval'` in production, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`)
+  - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload` (production)
+  - `X-Content-Type-Options: nosniff`
+  - `X-Frame-Options: DENY`
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `Permissions-Policy: camera=(), geolocation=(), microphone=(self)`
+  - `Cross-Origin-Opener-Policy: same-origin`
+  - `Cross-Origin-Resource-Policy: same-origin`
+
+---
+
+## Scope & Deployment Hardening Notes
+
+- **In-Memory Controls:** The built-in rate limiter and SHA-256 triage cache assume single-instance Node.js execution. Production multi-instance deployments should move both to a shared store (e.g., Redis) and place the app behind a trusted reverse proxy that strips client-spoofed `X-Forwarded-For` headers.
+- **No Persistent PHI Storage:** MedBridge AI does not write patient inputs to a database or application logs.
+
+---
+
+## Reporting a Vulnerability
+
+If you discover a security or clinical-safety vulnerability in MedBridge AI:
+
+1. **Do not** open a public issue containing exploit payloads or sensitive data.
+2. Report the finding privately via GitHub Security Advisories on this repository (`Security` -> `Advisories` -> `Report a vulnerability`) with reproduction steps and impact details.
+3. Valid security and safety issues will be triaged, patched, and verified with automated regression tests.

@@ -135,13 +135,13 @@ const CHEST_PAIN_PATTERN =
 const CARDIAC_ACCOMPANYING_PATTERN =
   /\b(?:sweat(?:ing)?|cold sweats?|diaphoresis|clammy|radiat(?:ing|es)?|left arm|jaw pain|shortness of breath|nausea|vomiting)\b/i;
 const CARDIAC_ARREST_PATTERN =
-  /\b(?:cardiac arrest|no pulse|pulseless|no breathing|not breathing|stopped breathing|no respiration)\b/i;
+  /\b(?:cardiac arrest|no pulse|pulseless|no breathing|not breathing|stopped breathing|no respiration|no heartbeat)\b/i;
 
 const STROKE_FAST_PATTERN =
   /\b(?:facial droop|face drooping|arm weakness|arm drift|unilateral weakness|slurred speech|difficulty speaking|aphasia|sudden vision loss|hemiparesis)\b/i;
 
 const UNRESPONSIVE_PATTERN =
-  /\b(?:unresponsive|unconscious|comatose|loss of consciousness|status epilepticus)\b/i;
+  /\b(?:unresponsive|unconscious|comatose|loss of consciousness|status epilepticus|no response)\b/i;
 
 const SEVERE_BLEEDING_PATTERN =
   /\b(?:severe bleeding|uncontrolled bleeding|massive bleeding|profuse bleeding|arterial bleeding|bleeding won't stop|hemorrhage|haemorrhag(?:e|ing))\b/i;
@@ -431,11 +431,17 @@ export function verifyClinicalTriage(
         }))
       : baseActions;
 
+  const hasNegatedEmsDispatch =
+    /\b(?:no|not|without)\s+(?:immediate\s+)?(?:ambulance|ems|emergency|dispatch)\b/i.test(
+      extraction.emergencyDispatchScript
+    );
+  const hasPositiveEmsTerm = /\b(?:108|112|ambulance|ems|emergency)\b/i.test(
+    extraction.emergencyDispatchScript
+  );
+
   const normalizedDispatchScript =
     status === "CRITICAL_OVERRIDE" &&
-    !/\b(?:108|112|ambulance|ems|emergency)\b/i.test(
-      extraction.emergencyDispatchScript
-    )
+    (!hasPositiveEmsTerm || hasNegatedEmsDispatch)
       ? `URGENT EMS ESCALATION (ESI 1 OVERRIDE): ${extraction.emergencyDispatchScript}`
       : extraction.emergencyDispatchScript;
 

@@ -365,4 +365,40 @@ describe("verifyClinicalTriage", () => {
       )
     ).toBe(true);
   });
+
+  it("escalates no heartbeat, no response, and negated EMS dispatch scripts to CRITICAL_OVERRIDE with URGENT EMS ESCALATION prefix", () => {
+    const noHeartbeatResult = verifyClinicalTriage(
+      makeBaseExtraction({
+        esiLevel: 3,
+        symptoms: ["no heartbeat"],
+        emergencyDispatchScript: "No ambulance required; outpatient review",
+      }),
+      makeBaseRequest({
+        rawInput: "Found collapsed at home, no heartbeat felt",
+      })
+    );
+
+    expect(noHeartbeatResult.esiLevel).toBe(1);
+    expect(noHeartbeatResult.verification.status).toBe("CRITICAL_OVERRIDE");
+    expect(noHeartbeatResult.emergencyDispatchScript).toMatch(
+      /^URGENT EMS ESCALATION \(ESI 1 OVERRIDE\): No ambulance required; outpatient review$/
+    );
+
+    const noResponseResult = verifyClinicalTriage(
+      makeBaseExtraction({
+        esiLevel: 2,
+        symptoms: ["no response"],
+        emergencyDispatchScript: "No immediate dispatch needed.",
+      }),
+      makeBaseRequest({
+        rawInput: "Elderly patient collapsed with no response to voice or pain",
+      })
+    );
+
+    expect(noResponseResult.esiLevel).toBe(1);
+    expect(noResponseResult.verification.status).toBe("CRITICAL_OVERRIDE");
+    expect(noResponseResult.emergencyDispatchScript).toMatch(
+      /^URGENT EMS ESCALATION \(ESI 1 OVERRIDE\): No immediate dispatch needed\.$/
+    );
+  });
 });
