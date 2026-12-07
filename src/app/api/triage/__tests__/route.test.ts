@@ -22,10 +22,7 @@ vi.mock("@google/genai", () => ({
 import { GET as healthGet } from "@/app/api/health/route";
 import { POST as triagePost } from "@/app/api/triage/route";
 
-function makeJsonRequest(
-  body: unknown,
-  headers: Record<string, string> = {}
-): NextRequest {
+function makeJsonRequest(body: unknown, headers: Record<string, string> = {}): NextRequest {
   return new NextRequest("http://localhost:3000/api/triage", {
     method: "POST",
     headers: {
@@ -37,9 +34,7 @@ function makeJsonRequest(
   });
 }
 
-function makeExtraction(
-  overrides: Partial<ClinicalExtraction> = {}
-): ClinicalExtraction {
+function makeExtraction(overrides: Partial<ClinicalExtraction> = {}): ClinicalExtraction {
   return {
     chiefComplaint: "Mild sore throat",
     symptoms: ["sore throat", "mild fatigue"],
@@ -123,6 +118,9 @@ describe("POST /api/triage", () => {
     const firstRes = await triagePost(makeJsonRequest(payload));
     expect(firstRes.status).toBe(200);
     expect(firstRes.headers.get("X-Cache")).toBe("MISS");
+    expect(firstRes.headers.get("X-Request-Id")).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    );
     const firstBody = (await firstRes.json()) as {
       esiLevel: number;
       verification: { status: string };
@@ -191,9 +189,7 @@ describe("POST /api/triage", () => {
     });
 
     for (let i = 0; i < 15; i += 1) {
-      const res = await triagePost(
-        makeJsonRequest({ rawInput: `Patient symptom check ${i}` })
-      );
+      const res = await triagePost(makeJsonRequest({ rawInput: `Patient symptom check ${i}` }));
       expect(res.status).toBe(200);
     }
 
@@ -297,9 +293,7 @@ describe("POST /api/triage", () => {
   it("returns 500 configuration error without leaking details when GEMINI_API_KEY is missing", async () => {
     delete process.env.GEMINI_API_KEY;
 
-    const res = await triagePost(
-      makeJsonRequest({ rawInput: "Mild headache since noon" })
-    );
+    const res = await triagePost(makeJsonRequest({ rawInput: "Mild headache since noon" }));
     expect(res.status).toBe(500);
     const json = (await res.json()) as { error: { code: string } };
     expect(json.error.code).toBe("CONFIGURATION_ERROR");
@@ -307,15 +301,10 @@ describe("POST /api/triage", () => {
 
   it("returns 413 Payload Too Large when Content-Length exceeds 18 MB or streaming body overflows without Content-Length, and sets Cache-Control: no-store, private", async () => {
     const contentLengthRes = await triagePost(
-      makeJsonRequest(
-        { rawInput: "Short note" },
-        { "content-length": String(20 * 1024 * 1024) }
-      )
+      makeJsonRequest({ rawInput: "Short note" }, { "content-length": String(20 * 1024 * 1024) })
     );
     expect(contentLengthRes.status).toBe(413);
-    expect(contentLengthRes.headers.get("Cache-Control")).toBe(
-      "no-store, private"
-    );
+    expect(contentLengthRes.headers.get("Cache-Control")).toBe("no-store, private");
     const json = (await contentLengthRes.json()) as { error: { code: string } };
     expect(json.error.code).toBe("PAYLOAD_TOO_LARGE");
 
@@ -480,7 +469,9 @@ describe("POST /api/triage", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      verification: { fdaDrugAlerts?: Array<{ medication: string; status: string; summary: string }> };
+      verification: {
+        fdaDrugAlerts?: Array<{ medication: string; status: string; summary: string }>;
+      };
     };
     expect(body.verification.fdaDrugAlerts).toHaveLength(1);
     expect(body.verification.fdaDrugAlerts?.[0]).toMatchObject({
@@ -501,10 +492,7 @@ describe("POST /api/triage", () => {
     expect(blockedRes.headers.get("Cache-Control")).toBe("no-store, private");
 
     const malformedOriginRes = await triagePost(
-      makeJsonRequest(
-        { rawInput: "Mild fever since morning" },
-        { origin: "null" }
-      )
+      makeJsonRequest({ rawInput: "Mild fever since morning" }, { origin: "null" })
     );
     expect(malformedOriginRes.status).toBe(403);
     expect(generateContentMock).not.toHaveBeenCalled();
@@ -521,8 +509,7 @@ describe("POST /api/triage", () => {
     );
     expect(sameHostRes.status).toBe(200);
 
-    process.env.ALLOWED_ORIGINS =
-      "https://clinic.medbridge.in, https://partner.example.org";
+    process.env.ALLOWED_ORIGINS = "https://clinic.medbridge.in, https://partner.example.org";
     const allowlistedRes = await triagePost(
       makeJsonRequest(
         { rawInput: "Different mild cough query" },
@@ -556,9 +543,7 @@ describe("POST /api/triage", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
     });
-    vi.spyOn(hugeBodylessReq, "text").mockResolvedValueOnce(
-      "a".repeat(18 * 1024 * 1024 + 5)
-    );
+    vi.spyOn(hugeBodylessReq, "text").mockResolvedValueOnce("a".repeat(18 * 1024 * 1024 + 5));
     const hugeRes = await triagePost(hugeBodylessReq);
     expect(hugeRes.status).toBe(413);
 

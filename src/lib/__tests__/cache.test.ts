@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  clearTriageCache,
-  getCachedTriage,
-  setCachedTriage,
-} from "@/lib/cache";
+import { clearTriageCache, getCachedTriage, setCachedTriage } from "@/lib/cache";
 import type { TriageRequest, VerifiedTriageResponse } from "@/schemas/triage";
 
 function makeRequest(rawInput: string): TriageRequest {
@@ -24,9 +20,7 @@ function makeResponse(chiefComplaint: string): VerifiedTriageResponse {
     extractedAllergies: [],
     vitalRedFlags: [],
     esiLevel: 4,
-    immediateActions: [
-      { step: 1, instruction: "Hydrate and monitor.", urgency: "STANDARD" },
-    ],
+    immediateActions: [{ step: 1, instruction: "Hydrate and monitor.", urgency: "STANDARD" }],
     emergencyDispatchScript: "No immediate dispatch needed.",
     hospitalHandoffSummary: "S: Mild fever. B: None. A: ESI 4. R: Clinic follow-up.",
     confidenceScore: 0.9,
@@ -88,24 +82,15 @@ describe("triage cache", () => {
 
   it("bounds cache size to 50 entries by evicting the least-recently-used entry", () => {
     for (let i = 0; i < 50; i += 1) {
-      setCachedTriage(
-        makeRequest(`Symptom case number ${i}`),
-        makeResponse(`Complaint ${i}`)
-      );
+      setCachedTriage(makeRequest(`Symptom case number ${i}`), makeResponse(`Complaint ${i}`));
     }
 
     // Touch entry 0 so entry 1 becomes least recently used, then overwrite entry 0
     expect(getCachedTriage(makeRequest("Symptom case number 0"))).not.toBeNull();
-    setCachedTriage(
-      makeRequest("Symptom case number 0"),
-      makeResponse("Complaint 0 updated")
-    );
+    setCachedTriage(makeRequest("Symptom case number 0"), makeResponse("Complaint 0 updated"));
 
     // Adding entry 50 should now evict entry 1 while retaining entry 0
-    setCachedTriage(
-      makeRequest("Symptom case number 50"),
-      makeResponse("Complaint 50")
-    );
+    setCachedTriage(makeRequest("Symptom case number 50"), makeResponse("Complaint 50"));
 
     expect(getCachedTriage(makeRequest("Symptom case number 1"))).toBeNull();
     expect(getCachedTriage(makeRequest("Symptom case number 0"))?.chiefComplaint).toBe(

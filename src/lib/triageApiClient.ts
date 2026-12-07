@@ -66,15 +66,31 @@ export function formatApiErrorMessage(
     );
   }
   if (status === 502) {
-    return (
-      parsedMessage ??
-      "Clinical AI service returned an invalid response. Please try again."
-    );
+    return parsedMessage ?? "Clinical AI service returned an invalid response. Please try again.";
   }
-  return (
-    parsedMessage ??
-    "Unable to process triage request. Check your input and retry."
-  );
+  return parsedMessage ?? "Unable to process triage request. Check your input and retry.";
+}
+
+async function readApiErrorResponse(response: Response): Promise<SubmitTriageFailure> {
+  let errorBody: ApiErrorShape | null = null;
+  try {
+    errorBody = (await response.json()) as ApiErrorShape;
+  } catch {
+    errorBody = null;
+  }
+  const parsedReason =
+    response.status === 400
+      ? (extractValidationDetail(errorBody) ?? errorBody?.error?.message)
+      : errorBody?.error?.message;
+  return {
+    ok: false,
+    aborted: false,
+    errorMessage: formatApiErrorMessage(
+      response.status,
+      response.headers.get("Retry-After"),
+      parsedReason
+    ),
+  };
 }
 
 export async function submitTriageRequest(
@@ -90,25 +106,7 @@ export async function submitTriageRequest(
     });
 
     if (!response.ok) {
-      let errorBody: ApiErrorShape | null = null;
-      try {
-        errorBody = (await response.json()) as ApiErrorShape;
-      } catch {
-        errorBody = null;
-      }
-      const parsedReason =
-        response.status === 400
-          ? (extractValidationDetail(errorBody) ?? errorBody?.error?.message)
-          : errorBody?.error?.message;
-      return {
-        ok: false,
-        aborted: false,
-        errorMessage: formatApiErrorMessage(
-          response.status,
-          response.headers.get("Retry-After"),
-          parsedReason
-        ),
-      };
+      return await readApiErrorResponse(response);
     }
 
     const validated = VerifiedTriageResponseSchema.safeParse(await response.json());
@@ -127,14 +125,13 @@ export async function submitTriageRequest(
       cacheStatus: headerCache === "HIT" || headerCache === "MISS" ? headerCache : null,
     };
   } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      return { ok: false, aborted: true, errorMessage: null };
-    }
+    const aborted = error instanceof Error && error.name === "AbortError";
     return {
       ok: false,
-      aborted: false,
-      errorMessage:
-        "Network error while contacting the triage verification service. Please retry.",
+      aborted,
+      errorMessage: aborted
+        ? null
+        : "Network error while contacting the triage verification service. Please retry.",
     };
   }
 }

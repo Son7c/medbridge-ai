@@ -125,9 +125,7 @@ export function useVoiceDictation(
       setSpeechStatus(`Listening (${speechLang}) for clinical dictation…`);
     } catch {
       setIsListening(false);
-      setSpeechStatus(
-        "Unable to start microphone dictation. Please enter text or attach audio."
-      );
+      setSpeechStatus("Unable to start microphone dictation. Please enter text or attach audio.");
     }
   };
 

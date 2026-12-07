@@ -28,9 +28,7 @@ describe("openFdaService", () => {
 
   it("sanitizes dosage units, routes, and punctuation into clean drug names", () => {
     expect(sanitizeMedicationName("Amoxicillin 500mg")).toBe("Amoxicillin");
-    expect(sanitizeMedicationName("Paracetamol 650 mg PO BID!")).toBe(
-      "Paracetamol"
-    );
+    expect(sanitizeMedicationName("Paracetamol 650 mg PO BID!")).toBe("Paracetamol");
     expect(sanitizeMedicationName("Lisinopril (10mg daily)")).toBe("Lisinopril");
     expect(sanitizeMedicationName("Lidocaine 2%")).toBe("Lidocaine");
     expect(sanitizeMedicationName("123 mg")).toBe("");
@@ -61,11 +59,7 @@ describe("openFdaService", () => {
     ]);
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(alerts.map((a) => a.medication)).toEqual([
-      "Amoxicillin",
-      "Paracetamol",
-      "Metformin",
-    ]);
+    expect(alerts.map((a) => a.medication)).toEqual(["Amoxicillin", "Paracetamol", "Metformin"]);
     expect(alerts.every((a) => a.status === "VERIFIED")).toBe(true);
     expect(alerts[0]?.sourceUrl).toBe(buildOpenFdaSearchUrl("Amoxicillin"));
   });
@@ -105,7 +99,9 @@ describe("openFdaService", () => {
     expect(alerts[0]).toMatchObject({
       medication: "Warfarin",
       status: "VERIFIED",
-      summary: expect.stringMatching(/FDA Boxed Warning \(WARFARIN SODIUM\): WARNING: BLEEDING RISK/i),
+      summary: expect.stringMatching(
+        /FDA Boxed Warning \(WARFARIN SODIUM\): WARNING: BLEEDING RISK/i
+      ),
     });
     expect(alerts[1]).toMatchObject({
       medication: "Ibuprofen",
@@ -122,16 +118,8 @@ describe("openFdaService", () => {
       .mockResolvedValueOnce(new Response("{invalid-json", { status: 200 }))
       .mockRejectedValueOnce(new Error("Request timed out"));
 
-    const batch1 = await verifyMedicationsWithOpenFda([
-      "DrugEmpty",
-      "Drug404",
-      "Drug503",
-    ]);
-    expect(batch1.map((a) => a.status)).toEqual([
-      "UNVERIFIED",
-      "UNVERIFIED",
-      "UNVERIFIED",
-    ]);
+    const batch1 = await verifyMedicationsWithOpenFda(["DrugEmpty", "Drug404", "Drug503"]);
+    expect(batch1.map((a) => a.status)).toEqual(["UNVERIFIED", "UNVERIFIED", "UNVERIFIED"]);
     expect(batch1[0]?.summary).toMatch(/No matching FDA/i);
     expect(batch1[1]?.summary).toMatch(/No matching FDA/i);
     expect(batch1[2]?.summary).toMatch(/HTTP 503/i);

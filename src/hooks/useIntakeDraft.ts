@@ -40,12 +40,8 @@ function readDraftFromStorage(): DraftSnapshot {
     cachedDraft = {
       rawInput: typeof parsed.rawInput === "string" ? parsed.rawInput : "",
       ageInput: typeof parsed.ageInput === "string" ? parsed.ageInput : "",
-      allergiesInput:
-        typeof parsed.allergiesInput === "string" ? parsed.allergiesInput : "",
-      medicationsInput:
-        typeof parsed.medicationsInput === "string"
-          ? parsed.medicationsInput
-          : "",
+      allergiesInput: typeof parsed.allergiesInput === "string" ? parsed.allergiesInput : "",
+      medicationsInput: typeof parsed.medicationsInput === "string" ? parsed.medicationsInput : "",
     };
   } catch {
     cachedRawString = null;
@@ -102,11 +98,7 @@ export function validateAgeString(rawAge: string): string | null {
 }
 
 export function useIntakeDraft() {
-  const draft = useSyncExternalStore(
-    subscribeDraft,
-    readDraftFromStorage,
-    getServerDraftSnapshot
-  );
+  const draft = useSyncExternalStore(subscribeDraft, readDraftFromStorage, getServerDraftSnapshot);
 
   return {
     draft,

@@ -65,8 +65,7 @@ const RECOVERED_ESI4_RESPONSE = {
       urgency: "STANDARD",
     },
   ],
-  emergencyDispatchScript:
-    "Clinically stable patient; routine outpatient evaluation recommended.",
+  emergencyDispatchScript: "Clinically stable patient; routine outpatient evaluation recommended.",
   hospitalHandoffSummary:
     "S: Mild sore throat x1d. B: No known allergies. A: ESI 4 less urgent. R: Primary care follow-up.",
   confidenceScore: 0.91,
@@ -89,12 +88,8 @@ test.describe("MedBridge AI Clinical Triage E2E & WCAG 2.2 AA", () => {
   }) => {
     await page.goto("/");
 
-    await expect(
-      page.getByRole("heading", { name: "MedBridge AI" })
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Clinical Intake" })
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "MedBridge AI" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Clinical Intake" })).toBeVisible();
 
     await page.keyboard.press("Tab");
     const skipLink = page.getByRole("link", { name: /Skip to main content/i });
@@ -105,9 +100,7 @@ test.describe("MedBridge AI Clinical Triage E2E & WCAG 2.2 AA", () => {
     );
     expect(hasHorizontalOverflow).toBe(false);
 
-    const axeResults = await new AxeBuilder({ page })
-      .withTags(WCAG_TAGS)
-      .analyze();
+    const axeResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
     expect(axeResults.violations).toEqual([]);
   });
 
@@ -125,16 +118,10 @@ test.describe("MedBridge AI Clinical Triage E2E & WCAG 2.2 AA", () => {
 
     await page.goto("/");
 
-    await page
-      .getByRole("button", { name: /Acute Chest Pain & Handwritten Meds/i })
-      .click();
-    await page
-      .getByRole("button", { name: /Run Triage Verification/i })
-      .click();
+    await page.getByRole("button", { name: /Acute Chest Pain & Handwritten Meds/i }).click();
+    await page.getByRole("button", { name: /Run Triage Verification/i }).click();
 
-    await expect(
-      page.getByRole("heading", { name: /ESI Level 1/i })
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /ESI Level 1/i })).toBeVisible();
     await expect(page.getByText("CRITICAL OVERRIDE").first()).toBeVisible();
 
     const call108Links = page.locator('a[href="tel:108"]');
@@ -144,25 +131,19 @@ test.describe("MedBridge AI Clinical Triage E2E & WCAG 2.2 AA", () => {
     await expect(call108Links.first()).toBeVisible();
     await expect(call112Links.first()).toBeVisible();
 
-    await expect(
-      page.getByText(/FDA Drug-Label Checks \(OpenFDA\)/i)
-    ).toBeVisible();
+    await expect(page.getByText(/FDA Drug-Label Checks \(OpenFDA\)/i)).toBeVisible();
 
     await page.getByRole("button", { name: /Clinical JSON/i }).click();
     await expect(page.getByText(/"esiLevel": 1/)).toBeVisible();
     await page.getByRole("button", { name: /SBAR Brief/i }).click();
-    await expect(
-      page.getByText(/Immediate cath-lab ED activation/i)
-    ).toBeVisible();
+    await expect(page.getByText(/Immediate cath-lab ED activation/i)).toBeVisible();
 
     const hasHorizontalOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth
     );
     expect(hasHorizontalOverflow).toBe(false);
 
-    const axeResults = await new AxeBuilder({ page })
-      .withTags(WCAG_TAGS)
-      .analyze();
+    const axeResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
     expect(axeResults.violations).toEqual([]);
   });
 
@@ -200,22 +181,14 @@ test.describe("MedBridge AI Clinical Triage E2E & WCAG 2.2 AA", () => {
     await page
       .getByLabel(/Patient Narrative/i)
       .fill("Sore throat and mild fatigue since yesterday");
-    await page
-      .getByRole("button", { name: /Run Triage Verification/i })
-      .click();
+    await page.getByRole("button", { name: /Run Triage Verification/i }).click();
 
-    const errorAlert = page
-      .getByRole("alert")
-      .filter({ hasText: /Triage Request Notice/i });
+    const errorAlert = page.getByRole("alert").filter({ hasText: /Triage Request Notice/i });
     await expect(errorAlert).toBeVisible();
     await expect(errorAlert).toContainText(/temporarily experiencing high demand/i);
 
-    await page
-      .getByRole("button", { name: /Run Triage Verification/i })
-      .click();
+    await page.getByRole("button", { name: /Run Triage Verification/i }).click();
 
-    await expect(
-      page.getByRole("heading", { name: /ESI Level 4/i })
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /ESI Level 4/i })).toBeVisible();
   });
 });

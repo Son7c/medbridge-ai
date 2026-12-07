@@ -5,14 +5,24 @@ import { Loader2, RotateCcw, Send } from "lucide-react";
 import { AttachmentDropzone } from "@/components/AttachmentDropzone";
 import { PatientContextFields } from "@/components/PatientContextFields";
 import { PatientNarrativeField } from "@/components/PatientNarrativeField";
-import {
-  DEMO_SCENARIOS,
-  type DemoScenario,
-  type UploadedAttachment,
-} from "@/data/triageConstants";
+import { DEMO_SCENARIOS, type DemoScenario, type UploadedAttachment } from "@/data/triageConstants";
 import { MIN_RAW_INPUT_LENGTH } from "@/schemas/triage";
 
-export { DEMO_SCENARIOS, type DemoScenario, type UploadedAttachment };
+function hasAnyDraftContent(fields: {
+  readonly trimmedLength: number;
+  readonly ageInput: string;
+  readonly allergiesInput: string;
+  readonly medicationsInput: string;
+  readonly attachmentCount: number;
+}): boolean {
+  return (
+    fields.trimmedLength > 0 ||
+    fields.ageInput.trim().length > 0 ||
+    fields.allergiesInput.trim().length > 0 ||
+    fields.medicationsInput.trim().length > 0 ||
+    fields.attachmentCount > 0
+  );
+}
 
 export interface TriageInputPanelProps {
   readonly rawInput: string;
@@ -91,23 +101,30 @@ export function TriageInputPanel({
     onSubmit();
   };
 
-  const hasDraftContent =
-    trimmedLength > 0 ||
-    ageInput.trim().length > 0 ||
-    allergiesInput.trim().length > 0 ||
-    medicationsInput.trim().length > 0 ||
-    attachments.length > 0;
+  const hasDraftContent = hasAnyDraftContent({
+    trimmedLength,
+    ageInput,
+    allergiesInput,
+    medicationsInput,
+    attachmentCount: attachments.length,
+  });
 
   return (
-    <section aria-labelledby="intake-heading" className="rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] p-5 sm:p-6">
+    <section
+      aria-labelledby="intake-heading"
+      className="rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] p-5 sm:p-6"
+    >
       <div className="flex items-start justify-between gap-3 border-b border-[#D6D1C7] pb-4">
         <div className="min-w-0 flex-1">
-          <h2 id="intake-heading" className="font-display text-2xl font-medium tracking-[-0.02em] text-[#18181B]">
+          <h2
+            id="intake-heading"
+            className="font-display text-2xl font-medium tracking-[-0.02em] text-[#18181B]"
+          >
             Clinical Intake
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-[#52525B]">
-            Enter unstructured symptoms, dictate notes, or attach prescriptions
-            and discharge documents.
+            Enter unstructured symptoms, dictate notes, or attach prescriptions and discharge
+            documents.
           </p>
         </div>
         <button
@@ -122,9 +139,17 @@ export function TriageInputPanel({
       </div>
 
       {canUndoClear && (
-        <div role="status" aria-live="polite" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-3.5 py-2.5 text-xs text-[#18181B]">
+        <div
+          role="status"
+          aria-live="polite"
+          className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-3.5 py-2.5 text-xs text-[#18181B]"
+        >
           <span>Clinical intake form cleared.</span>
-          <button type="button" onClick={onUndoClear} className="inline-flex min-h-[32px] items-center rounded border border-[#0F766E]/40 bg-[#FDFCF9] px-2.5 py-1 font-semibold text-[#0F766E] transition-colors hover:bg-[#F0FDFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]">
+          <button
+            type="button"
+            onClick={onUndoClear}
+            className="inline-flex min-h-[32px] items-center rounded border border-[#0F766E]/40 bg-[#FDFCF9] px-2.5 py-1 font-semibold text-[#0F766E] transition-colors hover:bg-[#F0FDFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+          >
             Undo Clear
           </button>
         </div>
@@ -154,7 +179,14 @@ export function TriageInputPanel({
         </div>
       </div>
 
-      <form className="mt-5 space-y-5" onSubmit={(e) => { e.preventDefault(); attemptSubmit(); }} noValidate>
+      <form
+        className="mt-5 space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          attemptSubmit();
+        }}
+        noValidate
+      >
         <PatientNarrativeField
           rawInput={rawInput}
           onRawInputChange={onRawInputChange}
@@ -190,10 +222,16 @@ export function TriageInputPanel({
         />
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#D6D1C7] pt-4">
-          <span className="hidden font-mono text-[11px] text-[#52525B] sm:inline">Shortcut: Ctrl/Cmd + Enter</span>
+          <span className="hidden font-mono text-[11px] text-[#52525B] sm:inline">
+            Shortcut: Ctrl/Cmd + Enter
+          </span>
           <div className="flex w-full flex-wrap items-center justify-end gap-2.5 sm:w-auto">
             {isSubmitting && (
-              <button type="button" onClick={onCancel} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-4 py-2 text-sm font-medium text-[#18181B] transition-colors hover:bg-[#EBE6DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9]">
+              <button
+                type="button"
+                onClick={onCancel}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-4 py-2 text-sm font-medium text-[#18181B] transition-colors hover:bg-[#EBE6DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9]"
+              >
                 Cancel Analysis
               </button>
             )}

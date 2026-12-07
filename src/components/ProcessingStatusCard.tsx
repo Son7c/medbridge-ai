@@ -8,10 +8,7 @@ export interface ProcessingStatusCardProps {
   readonly onCancel: () => void;
 }
 
-export function ProcessingStatusCard({
-  elapsedSeconds,
-  onCancel,
-}: ProcessingStatusCardProps) {
+export function ProcessingStatusCard({ elapsedSeconds, onCancel }: ProcessingStatusCardProps) {
   return (
     <div
       role="status"
@@ -21,10 +18,7 @@ export function ProcessingStatusCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D6D1C7] pb-3.5">
         <div className="flex items-center gap-2.5">
-          <Loader2
-            className="h-5 w-5 motion-safe:animate-spin text-[#0F766E]"
-            aria-hidden="true"
-          />
+          <Loader2 className="h-5 w-5 motion-safe:animate-spin text-[#0F766E]" aria-hidden="true" />
           <div>
             <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-[#18181B]">
               Processing Clinical Intake
@@ -49,10 +43,7 @@ export function ProcessingStatusCard({
             key={label}
             className="flex items-center gap-2.5 rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/80 px-3 py-2 text-xs text-[#18181B]"
           >
-            <span
-              className="h-2 w-2 shrink-0 rounded-full bg-[#0F766E]"
-              aria-hidden="true"
-            />
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[#0F766E]" aria-hidden="true" />
             <span>{label}</span>
           </li>
         ))}
@@ -60,8 +51,7 @@ export function ProcessingStatusCard({
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#991B1B]/30 bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#7F1D1D]">
         <span>
-          Life-threatening emergency? Do not wait for structuring — call
-          emergency services now.
+          Life-threatening emergency? Do not wait for structuring — call emergency services now.
         </span>
         <div className="flex items-center gap-2">
           <a

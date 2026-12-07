@@ -48,12 +48,7 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   },
 ];
 
-export const QUICK_ALLERGY_CHIPS = [
-  "NKDA (None)",
-  "Penicillin",
-  "NSAIDs",
-  "Sulfa",
-] as const;
+export const QUICK_ALLERGY_CHIPS = ["NKDA (None)", "Penicillin", "NSAIDs", "Sulfa"] as const;
 
 export const PROCESSING_STEPS = [
   "Structuring clinical narrative and multimodal attachments",

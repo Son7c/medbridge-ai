@@ -83,11 +83,17 @@ export function PrioritizedActionsSection({
   readonly actions: readonly ImmediateAction[];
 }) {
   return (
-    <section aria-labelledby="actions-heading" className="rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] p-5 sm:p-6">
+    <section
+      aria-labelledby="actions-heading"
+      className="rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] p-5 sm:p-6"
+    >
       <div className="flex items-center justify-between gap-2 border-b border-[#D6D1C7] pb-3.5">
         <div className="flex items-center gap-2">
           <ClipboardCheck className="h-5 w-5 text-[#0F766E]" aria-hidden="true" />
-          <h3 id="actions-heading" className="font-display text-xl font-medium tracking-[-0.02em] text-[#18181B]">
+          <h3
+            id="actions-heading"
+            className="font-display text-xl font-medium tracking-[-0.02em] text-[#18181B]"
+          >
             Prioritized Immediate Actions
           </h3>
         </div>
@@ -110,7 +116,9 @@ export function PrioritizedActionsSection({
                 </span>
                 <p className="text-sm leading-relaxed text-[#18181B]">{action.instruction}</p>
               </div>
-              <span className={`inline-flex shrink-0 items-center gap-1.5 self-start rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${urgencyMeta.className}`}>
+              <span
+                className={`inline-flex shrink-0 items-center gap-1.5 self-start rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${urgencyMeta.className}`}
+              >
                 <span>{urgencyMeta.label}</span>
                 <span aria-hidden="true">·</span>
                 <span>{action.urgency}</span>
@@ -133,19 +141,31 @@ export function DispatchScriptSection({
   readonly onCopy: () => void;
 }) {
   return (
-    <section aria-labelledby="dispatch-heading" className="rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] p-5 sm:p-6">
+    <section
+      aria-labelledby="dispatch-heading"
+      className="rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] p-5 sm:p-6"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <PhoneCall className="h-5 w-5 text-[#991B1B]" aria-hidden="true" />
-          <h3 id="dispatch-heading" className="font-display text-xl font-medium tracking-[-0.02em] text-[#18181B]">
+          <h3
+            id="dispatch-heading"
+            className="font-display text-xl font-medium tracking-[-0.02em] text-[#18181B]"
+          >
             108 / 112 Emergency Dispatch Script
           </h3>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <a href="tel:108" className="inline-flex min-h-[40px] items-center gap-1 rounded-md border border-[#991B1B]/35 bg-[#FEF2F2] px-3 py-1.5 font-mono text-xs font-semibold text-[#991B1B] transition-colors hover:bg-[#FEE2E2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] sm:min-h-[34px]">
+          <a
+            href="tel:108"
+            className="inline-flex min-h-[40px] items-center gap-1 rounded-md border border-[#991B1B]/35 bg-[#FEF2F2] px-3 py-1.5 font-mono text-xs font-semibold text-[#991B1B] transition-colors hover:bg-[#FEE2E2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] sm:min-h-[34px]"
+          >
             Dial 108
           </a>
-          <a href="tel:112" className="inline-flex min-h-[40px] items-center gap-1 rounded-md border border-[#991B1B]/35 bg-[#FEF2F2] px-3 py-1.5 font-mono text-xs font-semibold text-[#991B1B] transition-colors hover:bg-[#FEE2E2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] sm:min-h-[34px]">
+          <a
+            href="tel:112"
+            className="inline-flex min-h-[40px] items-center gap-1 rounded-md border border-[#991B1B]/35 bg-[#FEF2F2] px-3 py-1.5 font-mono text-xs font-semibold text-[#991B1B] transition-colors hover:bg-[#FEE2E2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] sm:min-h-[34px]"
+          >
             Dial 112
           </a>
           <button
@@ -184,18 +204,26 @@ export function SafetyVerificationSection({
 }) {
   const visual = VERIFICATION_VISUAL_MAP[verification.status];
   return (
-    <section aria-labelledby="verification-heading" className={`rounded-lg border p-5 sm:p-6 ${visual.containerClass}`}>
+    <section
+      aria-labelledby="verification-heading"
+      className={`rounded-lg border p-5 sm:p-6 ${visual.containerClass}`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
           <VerificationIcon status={verification.status} />
           <div>
-            <h3 id="verification-heading" className="font-display text-xl font-medium tracking-[-0.02em] text-[#18181B]">
+            <h3
+              id="verification-heading"
+              className="font-display text-xl font-medium tracking-[-0.02em] text-[#18181B]"
+            >
               Deterministic Safety Verification
             </h3>
             <p className="mt-0.5 text-xs leading-relaxed text-[#52525B]">{visual.summary}</p>
           </div>
         </div>
-        <span className={`inline-flex items-center rounded border px-2.5 py-1 font-mono text-xs font-semibold ${visual.badgeClass}`}>
+        <span
+          className={`inline-flex items-center rounded border px-2.5 py-1 font-mono text-xs font-semibold ${visual.badgeClass}`}
+        >
           {visual.label}
         </span>
       </div>
@@ -263,7 +291,9 @@ export function SafetyVerificationSection({
         <p className="max-w-2xl leading-relaxed">{verification.disclaimer}</p>
         <p className="font-mono text-[11px] tabular-nums text-[#52525B]">
           Verified {formatVerifiedTimestamp(verification.verifiedAt)}
-          {cacheStatus ? ` · ${cacheStatus === "HIT" ? "Cached verification" : "Live verification"}` : ""}
+          {cacheStatus
+            ? ` · ${cacheStatus === "HIT" ? "Cached verification" : "Live verification"}`
+            : ""}
         </p>
       </div>
     </section>

@@ -67,18 +67,12 @@ describe("TriageWorkspace", () => {
   it("passes WCAG 2.1 AA axe checks on initial state with zero emojis", async () => {
     const { container } = render(<TriageWorkspace />);
 
-    expect(
-      screen.getByRole("heading", { name: /clinical intake/i })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /clinical intake/i })).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: /Triage & Verification Readiness/i })
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Emergency Severity Index \(ESI 1–5\) Reference/i)
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Deterministic Safety Layer/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Emergency Severity Index \(ESI 1–5\) Reference/i)).toBeInTheDocument();
+    expect(screen.getByText(/Deterministic Safety Layer/i)).toBeInTheDocument();
     expect(container.textContent ?? "").not.toMatch(/\p{Extended_Pictographic}/u);
 
     const results = await axe(container);
@@ -108,18 +102,12 @@ describe("TriageWorkspace", () => {
     );
 
     const textarea = screen.getByLabelText(/Patient Narrative/i);
-    expect((textarea as HTMLTextAreaElement).value).toContain(
-      "crushing central chest pain"
-    );
+    expect((textarea as HTMLTextAreaElement).value).toContain("crushing central chest pain");
 
-    await user.click(
-      screen.getByRole("button", { name: /Run Triage Verification/i })
-    );
+    await user.click(screen.getByRole("button", { name: /Run Triage Verification/i }));
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("heading", { name: /ESI Level 1/i })
-      ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /ESI Level 1/i })).toBeInTheDocument();
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -137,16 +125,10 @@ describe("TriageWorkspace", () => {
 
     // Hoisted red-flag overrides, allergy conflicts, steps, dispatch
     expect(screen.getAllByText("CRITICAL OVERRIDE").length).toBeGreaterThanOrEqual(1);
-    expect(
-      screen.getByText(/Potential acute coronary syndrome/i)
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/conflicts with documented allergy "Penicillin"/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Potential acute coronary syndrome/i)).toBeInTheDocument();
+    expect(screen.getByText(/conflicts with documented allergy "Penicillin"/i)).toBeInTheDocument();
     expect(screen.getByText("IMMEDIATE")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Request immediate ALS ambulance dispatch/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Request immediate ALS ambulance dispatch/i)).toBeInTheDocument();
 
     // SBAR structured breakdown + Clinical JSON toggle
     expect(screen.getByText(/Immediate cath-lab capable ED/i)).toBeInTheDocument();
@@ -168,9 +150,7 @@ describe("TriageWorkspace", () => {
         name: /Unstructured Elderly Discharge Summary/i,
       })
     );
-    expect(
-      screen.queryByRole("heading", { name: /ESI Level 1/i })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /ESI Level 1/i })).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: /Triage & Verification Readiness/i })
     ).toBeInTheDocument();
@@ -183,23 +163,19 @@ describe("TriageWorkspace", () => {
     const ageInput = screen.getByLabelText(/Age \(years\)/i);
     await user.type(ageInput, "150");
     expect(ageInput).toHaveAttribute("aria-invalid", "true");
-    expect(
-      screen.getByText(/Enter an age between 0 and 130/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Enter an age between 0 and 130/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Penicillin" }));
-    expect(
-      (screen.getByLabelText(/Known Allergies/i) as HTMLInputElement).value
-    ).toBe("Penicillin");
+    expect((screen.getByLabelText(/Known Allergies/i) as HTMLInputElement).value).toBe(
+      "Penicillin"
+    );
 
     await user.click(screen.getByRole("button", { name: /Clear Form/i }));
-    expect(
-      screen.getByText(/Clinical intake form cleared/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Clinical intake form cleared/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Undo Clear/i }));
-    expect(
-      (screen.getByLabelText(/Known Allergies/i) as HTMLInputElement).value
-    ).toBe("Penicillin");
+    expect((screen.getByLabelText(/Known Allergies/i) as HTMLInputElement).value).toBe(
+      "Penicillin"
+    );
   });
 
   it("renders accessible error banners on 429 rate-limit and 502 upstream errors", async () => {
@@ -247,9 +223,7 @@ describe("TriageWorkspace", () => {
       "Patient has fever and cough since yesterday"
     );
 
-    await user.click(
-      screen.getByRole("button", { name: /Run Triage Verification/i })
-    );
+    await user.click(screen.getByRole("button", { name: /Run Triage Verification/i }));
 
     await waitFor(() => {
       const alert = screen.getByRole("alert");
@@ -257,15 +231,11 @@ describe("TriageWorkspace", () => {
       expect(alert).toHaveTextContent(/42 seconds/i);
     });
 
-    await user.click(
-      screen.getByRole("button", { name: /Run Triage Verification/i })
-    );
+    await user.click(screen.getByRole("button", { name: /Run Triage Verification/i }));
 
     await waitFor(() => {
       const alert = screen.getByRole("alert");
-      expect(alert).toHaveTextContent(
-        /Unable to complete clinical triage analysis at this time/i
-      );
+      expect(alert).toHaveTextContent(/Unable to complete clinical triage analysis at this time/i);
     });
   });
 
@@ -293,10 +263,7 @@ describe("TriageWorkspace", () => {
     }
     vi.stubGlobal("FileReader", MockFileReader);
 
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn().mockReturnValue({ matches: true })
-    );
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
 
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify(makeCriticalResponse()), {
@@ -312,9 +279,7 @@ describe("TriageWorkspace", () => {
     // Invalid age blocks submit and moves focus to age input
     await user.type(narrative, "Chest discomfort since noon");
     await user.type(ageInput, "200");
-    await user.click(
-      screen.getByRole("button", { name: /Run Triage Verification/i })
-    );
+    await user.click(screen.getByRole("button", { name: /Run Triage Verification/i }));
     expect(ageInput).toHaveFocus();
     expect(fetchMock).not.toHaveBeenCalled();
 
@@ -342,18 +307,12 @@ describe("TriageWorkspace", () => {
     expect((narrative as HTMLTextAreaElement).value).toContain("Chest discomfort");
 
     // Submit valid form -> Edit Intake Notes returns focus to narrative
-    await user.click(
-      screen.getByRole("button", { name: /Run Triage Verification/i })
-    );
+    await user.click(screen.getByRole("button", { name: /Run Triage Verification/i }));
     await waitFor(() => {
-      expect(
-        screen.getByRole("heading", { name: /ESI Level 1/i })
-      ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /ESI Level 1/i })).toBeInTheDocument();
     });
 
-    await user.click(
-      screen.getByRole("button", { name: /Edit Intake Notes/i })
-    );
+    await user.click(screen.getByRole("button", { name: /Edit Intake Notes/i }));
     expect(narrative).toHaveFocus();
   });
 
@@ -407,13 +366,9 @@ describe("TriageWorkspace", () => {
       screen.getByLabelText(/Patient Narrative/i),
       "Patient with crushing chest pain"
     );
-    await user.click(
-      screen.getByRole("button", { name: /Run Triage Verification/i })
-    );
+    await user.click(screen.getByRole("button", { name: /Run Triage Verification/i }));
     await waitFor(() => {
-      expect(
-        screen.getByRole("heading", { name: /ESI Level 1/i })
-      ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /ESI Level 1/i })).toBeInTheDocument();
     });
 
     expect(scrollIntoViewMock).toHaveBeenCalled();

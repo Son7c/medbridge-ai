@@ -5,9 +5,9 @@ import type {
   VerifiedTriageResponse,
 } from "@/schemas/triage";
 
-export const LOW_CONFIDENCE_THRESHOLD = 0.65;
+const LOW_CONFIDENCE_THRESHOLD = 0.65;
 
-export const MEDICAL_DISCLAIMER =
+const MEDICAL_DISCLAIMER =
   "MedBridge AI provides non-diagnostic clinical structuring and decision support only—not a medical diagnosis or substitute for professional evaluation. For any life-threatening emergency, contact emergency medical services immediately (108 or 112).";
 
 interface DrugClassEntry {
@@ -99,13 +99,7 @@ const DRUG_CLASS_CATALOG: readonly DrugClassEntry[] = [
   {
     className: "Fluoroquinolones",
     classLabels: ["fluoroquinolone", "fluoroquinolones", "quinolone"],
-    members: [
-      "ciprofloxacin",
-      "levofloxacin",
-      "moxifloxacin",
-      "ofloxacin",
-      "norfloxacin",
-    ],
+    members: ["ciprofloxacin", "levofloxacin", "moxifloxacin", "ofloxacin", "norfloxacin"],
   },
   {
     className: "Macrolides",
@@ -209,10 +203,8 @@ const RED_FLAG_RULES: readonly RedFlagRule[] = [
   },
   {
     id: "severe-respiratory-hypoxia",
-    reason:
-      "Severe respiratory distress or critical hypoxia (SpO2 < 90%) detected.",
-    matches: (text) =>
-      SEVERE_RESPIRATORY_PATTERN.test(text) || hasLowSpO2Reading(text),
+    reason: "Severe respiratory distress or critical hypoxia (SpO2 < 90%) detected.",
+    matches: (text) => SEVERE_RESPIRATORY_PATTERN.test(text) || hasLowSpO2Reading(text),
   },
 ];
 
@@ -240,12 +232,8 @@ function normalizeAllergyLabel(allergy: string): string {
 function findDrugClassMatches(normalizedAllergy: string): readonly DrugClassEntry[] {
   return DRUG_CLASS_CATALOG.filter(
     (entry) =>
-      entry.classLabels.some((label) =>
-        containsWholeTerm(normalizedAllergy, label)
-      ) ||
-      entry.members.some((member) =>
-        containsWholeTerm(normalizedAllergy, member)
-      )
+      entry.classLabels.some((label) => containsWholeTerm(normalizedAllergy, label)) ||
+      entry.members.some((member) => containsWholeTerm(normalizedAllergy, member))
   );
 }
 
@@ -261,10 +249,7 @@ function extractAffirmativeActionClauses(instruction: string): string {
       /[.;]+|\b(?:but|however|instead)\b|\s*,\s*(?=(?:give|administer|start|take|use|prescribe|offer|switch)\b)/i
     )
     .map((clause) => clause.trim())
-    .filter(
-      (clause) =>
-        clause.length > 0 && !ACTION_CONTRAINDICATION_PATTERN.test(clause)
-    )
+    .filter((clause) => clause.length > 0 && !ACTION_CONTRAINDICATION_PATTERN.test(clause))
     .join("; ");
 }
 
@@ -272,15 +257,57 @@ function stripNegatedClinicalClauses(text: string): string {
   return text.replace(NEGATED_CLINICAL_CLAUSE_PATTERN, " ");
 }
 
+function matchCandidateAgainstClass(
+  candidate: { readonly label: string; readonly text: string },
+  drugClass: DrugClassEntry,
+  rawAllergy: string
+): string | null {
+  const matchedAgents = [...drugClass.members, ...drugClass.classLabels].filter((agent) =>
+    containsWholeTerm(candidate.text, agent)
+  );
+  const primaryAgent = matchedAgents.sort((a, b) => b.length - a.length)[0];
+  if (primaryAgent === undefined) {
+    return null;
+  }
+  return `${candidate.label} (${primaryAgent}, ${drugClass.className}) conflicts with documented allergy "${rawAllergy}".`;
+}
+
+function collectConflictsForAllergy(
+  rawAllergy: string,
+  candidateTexts: readonly { readonly label: string; readonly text: string }[],
+  conflicts: Set<string>
+): void {
+  const normalizedAllergy = normalizeAllergyLabel(rawAllergy);
+  if (normalizedAllergy.length === 0) {
+    return;
+  }
+
+  const matchingClasses = findDrugClassMatches(normalizedAllergy);
+  if (matchingClasses.length === 0) {
+    for (const candidate of candidateTexts) {
+      if (containsWholeTerm(candidate.text, normalizedAllergy)) {
+        conflicts.add(`${candidate.label} conflicts with documented allergy "${rawAllergy}".`);
+      }
+    }
+    return;
+  }
+
+  for (const candidate of candidateTexts) {
+    for (const drugClass of matchingClasses) {
+      const conflict = matchCandidateAgainstClass(candidate, drugClass, rawAllergy);
+      if (conflict !== null) {
+        conflicts.add(conflict);
+      }
+    }
+  }
+}
+
 /**
  * Cross-checks documented allergies (from patient context and extracted allergies)
  * against extracted medications, patient-reported current medications, and non-contraindicated
  * immediate action instructions using deterministic drug-class mappings and direct allergen matching.
  */
-function detectAllergyConflicts(
-  extraction: ClinicalExtraction,
-  request: TriageRequest
-): string[] {
+function detectAllergyConflicts(extraction: ClinicalExtraction, request: TriageRequest): string[] {
   const allergies = [
     ...(request.patientContext?.knownAllergies ?? []),
     ...extraction.extractedAllergies,
@@ -307,41 +334,8 @@ function detectAllergyConflicts(
   ];
 
   const conflicts = new Set<string>();
-
   for (const rawAllergy of allergies) {
-    const normalizedAllergy = normalizeAllergyLabel(rawAllergy);
-    if (normalizedAllergy.length === 0) {
-      continue;
-    }
-
-    const matchingClasses = findDrugClassMatches(normalizedAllergy);
-
-    for (const candidate of candidateTexts) {
-      if (matchingClasses.length === 0) {
-        if (containsWholeTerm(candidate.text, normalizedAllergy)) {
-          conflicts.add(
-            `${candidate.label} conflicts with documented allergy "${rawAllergy}".`
-          );
-        }
-        continue;
-      }
-
-      for (const drugClass of matchingClasses) {
-        const matchedAgents = [
-          ...drugClass.members,
-          ...drugClass.classLabels,
-        ].filter((agent) => containsWholeTerm(candidate.text, agent));
-
-        const primaryAgent = matchedAgents.sort(
-          (a, b) => b.length - a.length
-        )[0];
-        if (primaryAgent !== undefined) {
-          conflicts.add(
-            `${candidate.label} (${primaryAgent}, ${drugClass.className}) conflicts with documented allergy "${rawAllergy}".`
-          );
-        }
-      }
-    }
+    collectConflictsForAllergy(rawAllergy, candidateTexts, conflicts);
   }
 
   return Array.from(conflicts);
@@ -361,9 +355,46 @@ function evaluateCriticalRedFlags(
     ...extraction.vitalRedFlags.map(stripNegatedClinicalClauses),
   ].join(" | ");
 
-  return RED_FLAG_RULES.filter((rule) => rule.matches(combinedText)).map(
-    (rule) => rule.reason
+  return RED_FLAG_RULES.filter((rule) => rule.matches(combinedText)).map((rule) => rule.reason);
+}
+
+const NEGATED_EMS_TERMS_PATTERN =
+  /\b(?:no|not|don't|never|avoid|without)\s+(?:(?:immediate|need\s+to)\s+)?(?:(?:call(?:ing)?|dial(?:ing)?|contact(?:ing)?)\s+)?(?:108|112|ambulance|ems|emergency|dispatch)\b/i;
+
+function normalizeCriticalActions(extraction: ClinicalExtraction, finalEsiLevel: number) {
+  const baseActions = extraction.immediateActions.map((action) => ({
+    ...action,
+  }));
+  const hasEmergencyCallAction = baseActions.some(
+    (action) =>
+      /\b(?:108|112)\b/.test(action.instruction) &&
+      !NEGATED_EMS_TERMS_PATTERN.test(action.instruction)
   );
+  if (finalEsiLevel !== 1 || hasEmergencyCallAction) {
+    return baseActions;
+  }
+
+  return [
+    {
+      step: 1,
+      instruction:
+        "CALL 108 / 112 IMMEDIATELY — Life-threatening clinical red flag detected by deterministic safety verification. Do not delay emergency medical care.",
+      urgency: "IMMEDIATE" as const,
+    },
+    ...baseActions,
+  ].map((action, index) => ({
+    ...action,
+    step: index + 1,
+  }));
+}
+
+function normalizeEmergencyDispatch(script: string, finalEsiLevel: number): string {
+  const hasNegatedEmsDispatch = NEGATED_EMS_TERMS_PATTERN.test(script);
+  const hasPositiveEmsTerm = /\b(?:108|112|ambulance|ems|emergency)\b/i.test(script);
+  if (finalEsiLevel === 1 && (!hasPositiveEmsTerm || hasNegatedEmsDispatch)) {
+    return `URGENT EMS ESCALATION (ESI 1 OVERRIDE): ${script}`;
+  }
+  return script;
 }
 
 /**
@@ -386,20 +417,17 @@ export function verifyClinicalTriage(
 
   const warnings: string[] = [];
   const redFlagOverrides: string[] = [];
-  let finalEsiLevel = extraction.esiLevel;
-  let status: VerificationStatus = "VERIFIED";
+  const hasCriticalOverride = matchedRedFlags.length > 0 && extraction.esiLevel > 1;
+  const finalEsiLevel = hasCriticalOverride ? 1 : extraction.esiLevel;
+  let status: VerificationStatus = hasCriticalOverride ? "CRITICAL_OVERRIDE" : "VERIFIED";
 
-  if (matchedRedFlags.length > 0 && extraction.esiLevel > 1) {
-    finalEsiLevel = 1;
-    status = "CRITICAL_OVERRIDE";
+  if (hasCriticalOverride) {
     redFlagOverrides.push(...matchedRedFlags);
   }
 
   if (allergyConflicts.length > 0) {
-    warnings.push(
-      `${allergyConflicts.length} potential medication-allergy conflict(s) detected.`
-    );
-    if (status !== "CRITICAL_OVERRIDE") {
+    warnings.push(`${allergyConflicts.length} potential medication-allergy conflict(s) detected.`);
+    if (!hasCriticalOverride) {
       status = "FLAGGED_FOR_REVIEW";
     }
   }
@@ -408,52 +436,10 @@ export function verifyClinicalTriage(
     warnings.push(
       `Low extraction confidence (${extraction.confidenceScore.toFixed(2)} < ${LOW_CONFIDENCE_THRESHOLD}); clinician review recommended.`
     );
-    if (status !== "CRITICAL_OVERRIDE") {
+    if (!hasCriticalOverride) {
       status = "FLAGGED_FOR_REVIEW";
     }
   }
-
-  const baseActions = extraction.immediateActions.map((action) => ({
-    ...action,
-  }));
-
-  const NEGATED_EMS_TERMS_PATTERN =
-    /\b(?:no|not|don't|never|avoid|without)\s+(?:(?:immediate|need\s+to)\s+)?(?:(?:call(?:ing)?|dial(?:ing)?|contact(?:ing)?)\s+)?(?:108|112|ambulance|ems|emergency|dispatch)\b/i;
-
-  const hasEmergencyCallAction = baseActions.some(
-    (action) =>
-      /\b(?:108|112)\b/.test(action.instruction) &&
-      !NEGATED_EMS_TERMS_PATTERN.test(action.instruction)
-  );
-  const needsEmergencyStepOne =
-    finalEsiLevel === 1 && !hasEmergencyCallAction;
-
-  const normalizedActions = needsEmergencyStepOne
-    ? [
-        {
-          step: 1,
-          instruction:
-            "CALL 108 / 112 IMMEDIATELY — Life-threatening clinical red flag detected by deterministic safety verification. Do not delay emergency medical care.",
-          urgency: "IMMEDIATE" as const,
-        },
-        ...baseActions,
-      ].map((action, index) => ({
-        ...action,
-        step: index + 1,
-      }))
-    : baseActions;
-
-  const hasNegatedEmsDispatch = NEGATED_EMS_TERMS_PATTERN.test(
-    extraction.emergencyDispatchScript
-  );
-  const hasPositiveEmsTerm = /\b(?:108|112|ambulance|ems|emergency)\b/i.test(
-    extraction.emergencyDispatchScript
-  );
-
-  const normalizedDispatchScript =
-    finalEsiLevel === 1 && (!hasPositiveEmsTerm || hasNegatedEmsDispatch)
-      ? `URGENT EMS ESCALATION (ESI 1 OVERRIDE): ${extraction.emergencyDispatchScript}`
-      : extraction.emergencyDispatchScript;
 
   return {
     ...extraction,
@@ -461,8 +447,11 @@ export function verifyClinicalTriage(
     extractedMedications: [...extraction.extractedMedications],
     extractedAllergies: [...extraction.extractedAllergies],
     vitalRedFlags: [...extraction.vitalRedFlags],
-    immediateActions: normalizedActions,
-    emergencyDispatchScript: normalizedDispatchScript,
+    immediateActions: normalizeCriticalActions(extraction, finalEsiLevel),
+    emergencyDispatchScript: normalizeEmergencyDispatch(
+      extraction.emergencyDispatchScript,
+      finalEsiLevel
+    ),
     esiLevel: finalEsiLevel,
     verification: {
       status,

@@ -25,9 +25,7 @@ export function TriageResultDashboard({
   onEditInputs,
   onReset,
 }: TriageResultDashboardProps) {
-  const [copiedTarget, setCopiedTarget] = useState<"dispatch" | "handoff" | null>(
-    null
-  );
+  const [copiedTarget, setCopiedTarget] = useState<"dispatch" | "handoff" | null>(null);
   const [copyAnnouncement, setCopyAnnouncement] = useState<string>("");
   const copyTimerRef = useRef<number | null>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement | null>(null);
@@ -64,9 +62,7 @@ export function TriageResultDashboard({
         setCopiedTarget((current) => (current === target ? null : current));
       }, 2500);
     } catch {
-      setCopyAnnouncement(
-        "Clipboard access unavailable. Select and copy the text manually."
-      );
+      setCopyAnnouncement("Clipboard access unavailable. Select and copy the text manually.");
     }
   };
 
@@ -102,10 +98,7 @@ export function TriageResultDashboard({
         onCopy={() => void handleCopy("dispatch", result.emergencyDispatchScript)}
       />
 
-      <SafetyVerificationSection
-        verification={result.verification}
-        cacheStatus={cacheStatus}
-      />
+      <SafetyVerificationSection verification={result.verification} cacheStatus={cacheStatus} />
 
       <HandoffBriefSection
         result={result}

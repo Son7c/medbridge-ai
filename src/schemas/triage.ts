@@ -36,11 +36,7 @@ function getDecodedBase64ByteLength(raw: string): number | null {
     return null;
   }
 
-  const paddingLength = trimmed.endsWith("==")
-    ? 2
-    : trimmed.endsWith("=")
-      ? 1
-      : 0;
+  const paddingLength = trimmed.endsWith("==") ? 2 : trimmed.endsWith("=") ? 1 : 0;
   const decodedBytes = (trimmed.length * 3) / 4 - paddingLength;
 
   return decodedBytes > 0 ? decodedBytes : null;
@@ -53,9 +49,7 @@ function decodeBase64HeaderBytes(raw: string): Uint8Array | null {
       return null;
     }
     const binary =
-      typeof atob === "function"
-        ? atob(prefix)
-        : Buffer.from(prefix, "base64").toString("latin1");
+      typeof atob === "function" ? atob(prefix) : Buffer.from(prefix, "base64").toString("latin1");
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i += 1) {
       bytes[i] = binary.charCodeAt(i);
@@ -66,47 +60,46 @@ function decodeBase64HeaderBytes(raw: string): Uint8Array | null {
   }
 }
 
-function hasBytesAt(
-  bytes: Uint8Array,
-  offset: number,
-  expected: readonly number[]
-): boolean {
+function hasBytesAt(bytes: Uint8Array, offset: number, expected: readonly number[]): boolean {
   if (bytes.length < offset + expected.length) {
     return false;
   }
   return expected.every((byte, idx) => bytes[offset + idx] === byte);
 }
 
+function isMp3Signature(bytes: Uint8Array): boolean {
+  if (hasBytesAt(bytes, 0, [0x49, 0x44, 0x33])) {
+    return true;
+  }
+  const secondByte = bytes[1];
+  return secondByte !== undefined && bytes[0] === 0xff && (secondByte & 0xe0) === 0xe0;
+}
+
+const MIME_SIGNATURE_CHECKERS: Record<
+  (typeof ALLOWED_ATTACHMENT_MIME_TYPES)[number],
+  (bytes: Uint8Array) => boolean
+> = {
+  "image/jpeg": (bytes) => hasBytesAt(bytes, 0, [0xff, 0xd8, 0xff]),
+  "image/png": (bytes) => hasBytesAt(bytes, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  "image/webp": (bytes) =>
+    hasBytesAt(bytes, 0, [0x52, 0x49, 0x46, 0x46]) &&
+    hasBytesAt(bytes, 8, [0x57, 0x45, 0x42, 0x50]),
+  "application/pdf": (bytes) => hasBytesAt(bytes, 0, [0x25, 0x50, 0x44, 0x46, 0x2d]),
+  "audio/webm": (bytes) => hasBytesAt(bytes, 0, [0x1a, 0x45, 0xdf, 0xa3]),
+  "audio/mp3": isMp3Signature,
+  "audio/mpeg": isMp3Signature,
+};
+
 function matchesMimeSignature(
   mimeType: (typeof ALLOWED_ATTACHMENT_MIME_TYPES)[number],
   bytes: Uint8Array
 ): boolean {
-  switch (mimeType) {
-    case "image/jpeg":
-      return hasBytesAt(bytes, 0, [0xff, 0xd8, 0xff]);
-    case "image/png":
-      return hasBytesAt(bytes, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    case "image/webp":
-      return (
-        hasBytesAt(bytes, 0, [0x52, 0x49, 0x46, 0x46]) &&
-        hasBytesAt(bytes, 8, [0x57, 0x45, 0x42, 0x50])
-      );
-    case "application/pdf":
-      return hasBytesAt(bytes, 0, [0x25, 0x50, 0x44, 0x46, 0x2d]);
-    case "audio/webm":
-      return hasBytesAt(bytes, 0, [0x1a, 0x45, 0xdf, 0xa3]);
-    case "audio/mp3":
-    case "audio/mpeg":
-      return (
-        hasBytesAt(bytes, 0, [0x49, 0x44, 0x33]) ||
-        (bytes.length >= 2 && bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0)
-      );
-  }
+  return MIME_SIGNATURE_CHECKERS[mimeType](bytes);
 }
 
-export const AttachmentMimeTypeSchema = z.enum(ALLOWED_ATTACHMENT_MIME_TYPES);
+const AttachmentMimeTypeSchema = z.enum(ALLOWED_ATTACHMENT_MIME_TYPES);
 
-export const TriageAttachmentSchema = z
+const TriageAttachmentSchema = z
   .object({
     mimeType: AttachmentMimeTypeSchema,
     base64Data: z
@@ -118,8 +111,7 @@ export const TriageAttachmentSchema = z
           return decodedBytes !== null && decodedBytes <= MAX_ATTACHMENT_BYTES;
         },
         {
-          message:
-            "Attachment must be valid base64 and at most 4 MB when decoded.",
+          message: "Attachment must be valid base64 and at most 4 MB when decoded.",
         }
       ),
     fileName: z.string().trim().min(1).max(255).optional(),
@@ -138,13 +130,10 @@ export const TriageAttachmentSchema = z
     }
   });
 
-export const PatientContextSchema = z.object({
+const PatientContextSchema = z.object({
   age: z.number().min(0).max(130).optional(),
   knownAllergies: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
-  currentMedications: z
-    .array(z.string().trim().min(1).max(200))
-    .max(50)
-    .optional(),
+  currentMedications: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
 });
 
 export const TriageRequestSchema = z
@@ -164,9 +153,9 @@ export const TriageRequestSchema = z
     }
   });
 
-export const ActionUrgencySchema = z.enum(["IMMEDIATE", "URGENT", "STANDARD"]);
+const ActionUrgencySchema = z.enum(["IMMEDIATE", "URGENT", "STANDARD"]);
 
-export const ImmediateActionSchema = z.object({
+const ImmediateActionSchema = z.object({
   step: z.number().int().min(1),
   instruction: z.string().trim().min(1),
   urgency: ActionUrgencySchema,
@@ -185,15 +174,11 @@ export const ClinicalExtractionSchema = z.object({
   confidenceScore: z.number().min(0).max(1),
 });
 
-export const VerificationStatusSchema = z.enum([
-  "VERIFIED",
-  "FLAGGED_FOR_REVIEW",
-  "CRITICAL_OVERRIDE",
-]);
+const VerificationStatusSchema = z.enum(["VERIFIED", "FLAGGED_FOR_REVIEW", "CRITICAL_OVERRIDE"]);
 
-export const FdaDrugAlertStatusSchema = z.enum(["VERIFIED", "UNVERIFIED"]);
+const FdaDrugAlertStatusSchema = z.enum(["VERIFIED", "UNVERIFIED"]);
 
-export const FdaDrugAlertSchema = z.object({
+const FdaDrugAlertSchema = z.object({
   medication: z.string().trim().min(1),
   status: FdaDrugAlertStatusSchema,
   summary: z.string().trim().min(1),
@@ -201,7 +186,7 @@ export const FdaDrugAlertSchema = z.object({
   retrievedAt: z.iso.datetime(),
 });
 
-export const VerificationMetadataSchema = z.object({
+const VerificationMetadataSchema = z.object({
   status: VerificationStatusSchema,
   warnings: z.array(z.string()),
   allergyConflicts: z.array(z.string()),
@@ -217,15 +202,11 @@ export const VerifiedTriageResponseSchema = ClinicalExtractionSchema.extend({
 
 export type AttachmentMimeType = z.infer<typeof AttachmentMimeTypeSchema>;
 export type TriageAttachment = z.infer<typeof TriageAttachmentSchema>;
-export type PatientContext = z.infer<typeof PatientContextSchema>;
 export type TriageRequest = z.infer<typeof TriageRequestSchema>;
 export type ActionUrgency = z.infer<typeof ActionUrgencySchema>;
 export type ImmediateAction = z.infer<typeof ImmediateActionSchema>;
 export type ClinicalExtraction = z.infer<typeof ClinicalExtractionSchema>;
 export type VerificationStatus = z.infer<typeof VerificationStatusSchema>;
-export type FdaDrugAlertStatus = z.infer<typeof FdaDrugAlertStatusSchema>;
 export type FdaDrugAlert = z.infer<typeof FdaDrugAlertSchema>;
 export type VerificationMetadata = z.infer<typeof VerificationMetadataSchema>;
-export type VerifiedTriageResponse = z.infer<
-  typeof VerifiedTriageResponseSchema
->;
+export type VerifiedTriageResponse = z.infer<typeof VerifiedTriageResponseSchema>;

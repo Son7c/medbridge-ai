@@ -6,9 +6,7 @@ import {
   VerifiedTriageResponseSchema,
 } from "@/schemas/triage";
 
-function makeBaseExtraction(
-  overrides: Partial<ClinicalExtraction> = {}
-): ClinicalExtraction {
+function makeBaseExtraction(overrides: Partial<ClinicalExtraction> = {}): ClinicalExtraction {
   return {
     chiefComplaint: "Mild ankle sprain",
     symptoms: ["ankle swelling", "pain on weight bearing"],
@@ -32,9 +30,7 @@ function makeBaseExtraction(
   };
 }
 
-function makeBaseRequest(
-  overrides: Partial<TriageRequest> = {}
-): TriageRequest {
+function makeBaseRequest(overrides: Partial<TriageRequest> = {}): TriageRequest {
   return {
     rawInput: "Twisted my ankle while walking; mild swelling, able to talk comfortably.",
     ...overrides,
@@ -100,12 +96,8 @@ describe("verifyClinicalTriage", () => {
 
     const result = verifyClinicalTriage(extraction, request);
 
-    expect(
-      result.verification.allergyConflicts.some((c) => /ibuprofen/i.test(c))
-    ).toBe(true);
-    expect(
-      result.verification.allergyConflicts.some((c) => /bactrim/i.test(c))
-    ).toBe(true);
+    expect(result.verification.allergyConflicts.some((c) => /ibuprofen/i.test(c))).toBe(true);
+    expect(result.verification.allergyConflicts.some((c) => /bactrim/i.test(c))).toBe(true);
     expect(result.verification.status).toBe("FLAGGED_FOR_REVIEW");
   });
 
@@ -196,9 +188,7 @@ describe("verifyClinicalTriage", () => {
     );
     expect(directAllergyResult.verification.allergyConflicts).toHaveLength(1);
     expect(directAllergyResult.verification.status).toBe("FLAGGED_FOR_REVIEW");
-    expect(
-      VerifiedTriageResponseSchema.safeParse(directAllergyResult).success
-    ).toBe(true);
+    expect(VerifiedTriageResponseSchema.safeParse(directAllergyResult).success).toBe(true);
 
     const alreadyEsi1Result = verifyClinicalTriage(
       makeBaseExtraction({
@@ -212,9 +202,7 @@ describe("verifyClinicalTriage", () => {
     expect(alreadyEsi1Result.esiLevel).toBe(1);
     expect(alreadyEsi1Result.verification.status).toBe("VERIFIED");
     expect(alreadyEsi1Result.verification.redFlagOverrides).toEqual([]);
-    expect(
-      VerifiedTriageResponseSchema.safeParse(alreadyEsi1Result).success
-    ).toBe(true);
+    expect(VerifiedTriageResponseSchema.safeParse(alreadyEsi1Result).success).toBe(true);
   });
 
   it("cross-checks patientContext.currentMedications against documented allergies even when omitted from extractedMedications", () => {
@@ -360,9 +348,7 @@ describe("verifyClinicalTriage", () => {
 
     expect(mixedResult.verification.status).toBe("FLAGGED_FOR_REVIEW");
     expect(
-      mixedResult.verification.allergyConflicts.some((conflict) =>
-        /ibuprofen/i.test(conflict)
-      )
+      mixedResult.verification.allergyConflicts.some((conflict) => /ibuprofen/i.test(conflict))
     ).toBe(true);
   });
 
@@ -408,8 +394,7 @@ describe("verifyClinicalTriage", () => {
       immediateActions: [
         {
           step: 1,
-          instruction:
-            "Avoid Aspirin, Ibuprofen, and Naproxen due to documented NSAID allergy.",
+          instruction: "Avoid Aspirin, Ibuprofen, and Naproxen due to documented NSAID allergy.",
           urgency: "URGENT",
         },
       ],
@@ -454,9 +439,7 @@ describe("verifyClinicalTriage", () => {
       urgency: "IMMEDIATE",
     });
     expect(result.immediateActions[1]?.step).toBe(2);
-    expect(result.emergencyDispatchScript).toMatch(
-      /^URGENT EMS ESCALATION \(ESI 1 OVERRIDE\): /
-    );
+    expect(result.emergencyDispatchScript).toMatch(/^URGENT EMS ESCALATION \(ESI 1 OVERRIDE\): /);
   });
 
   it("ignores negated 108/112 instructions and preserves modified negative vitals (no radial pulse, no palpable pulse, no spontaneous breathing)", () => {
@@ -488,11 +471,7 @@ describe("verifyClinicalTriage", () => {
     });
     expect(negatedCallResult.immediateActions[1]?.step).toBe(2);
 
-    for (const phrase of [
-      "no radial pulse",
-      "no palpable pulse",
-      "no spontaneous breathing",
-    ]) {
+    for (const phrase of ["no radial pulse", "no palpable pulse", "no spontaneous breathing"]) {
       const vitalResult = verifyClinicalTriage(
         makeBaseExtraction({ esiLevel: 3, symptoms: [phrase] }),
         makeBaseRequest({

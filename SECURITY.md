@@ -26,7 +26,7 @@ MedBridge AI processes sensitive, unstructured health narratives and clinical me
 
 ### 4. Clinical Safety Fail-Safes
 
-- Generative outputs are never trusted as the sole safety authority. `src/engine/verificationEngine.ts` deterministically audits every extraction for life-threatening red flags (escalating even when instructions contain negated `108/112` directives or modified negative vitals like *"no radial pulse"* or *"no spontaneous breathing"*), 9-class drug allergy conflicts, and low-confidence extractions (`< 0.65`).
+- Generative outputs are never trusted as the sole safety authority. `src/engine/verificationEngine.ts` deterministically audits every extraction for life-threatening red flags (escalating even when instructions contain negated `108/112` directives or modified negative vitals like _"no radial pulse"_ or _"no spontaneous breathing"_), 9-class drug allergy conflicts, and low-confidence extractions (`< 0.65`).
 - `src/services/openFdaService.ts` concurrently queries OpenFDA drug labels for up to 3 sanitized, deduplicated medications under a strict `3500ms` timeout and Zod schema validation, degrading cleanly to `UNVERIFIED` fallback records without blocking triage.
 
 ### 5. Abuse Prevention, Privacy & HTTP Security Headers

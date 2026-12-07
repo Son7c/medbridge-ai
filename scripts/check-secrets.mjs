@@ -25,10 +25,7 @@ const SECRET_RULES = [
   },
   {
     name: "Private key block",
-    regex: new RegExp(
-      `-----BEGIN\\s+(?:[A-Z0-9-]+\\s+)?${"PRIVATE"} ${"KEY"}-----`,
-      "g"
-    ),
+    regex: new RegExp(`-----BEGIN\\s+(?:[A-Z0-9-]+\\s+)?${"PRIVATE"} ${"KEY"}-----`, "g"),
   },
   {
     name: "Bearer token",

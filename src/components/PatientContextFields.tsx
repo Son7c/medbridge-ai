@@ -40,9 +40,7 @@ export function PatientContextFields({
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    const hasChip = existing.some(
-      (item) => item.toLowerCase() === chip.toLowerCase()
-    );
+    const hasChip = existing.some((item) => item.toLowerCase() === chip.toLowerCase());
     const next = hasChip
       ? existing.filter((item) => item.toLowerCase() !== chip.toLowerCase())
       : [...existing, chip];
@@ -118,7 +116,11 @@ export function PatientContextFields({
           autoComplete="off"
           className="mt-1 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/75 px-3 py-2 text-sm text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#0F766E] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/25"
         />
-        <div role="group" aria-label="Quick allergy presets" className="mt-2 flex flex-wrap gap-1.5">
+        <div
+          role="group"
+          aria-label="Quick allergy presets"
+          className="mt-2 flex flex-wrap gap-1.5"
+        >
           {QUICK_ALLERGY_CHIPS.map((chip) => {
             const isActive =
               chip === "NKDA (None)"

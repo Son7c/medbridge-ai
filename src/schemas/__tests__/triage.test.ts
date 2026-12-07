@@ -15,9 +15,7 @@ const PNG_BASE64 = Buffer.concat([
   Buffer.from("png-clinical-data"),
 ]).toString("base64");
 
-const PDF_BASE64 = Buffer.from("%PDF-1.7\nclinical-summary").toString(
-  "base64"
-);
+const PDF_BASE64 = Buffer.from("%PDF-1.7\nclinical-summary").toString("base64");
 
 const WEBP_HEADER = Buffer.from([
   0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
@@ -36,9 +34,7 @@ describe("TriageRequestSchema", () => {
 
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.rawInput).toBe(
-        "Severe headache since morning with nausea"
-      );
+      expect(result.data.rawInput).toBe("Severe headache since morning with nausea");
     }
   });
 
@@ -88,12 +84,8 @@ describe("TriageRequestSchema", () => {
 
   it("rejects empty or whitespace-only rawInput and inputs under 3 chars when no attachments exist", () => {
     expect(TriageRequestSchema.safeParse({ rawInput: "" }).success).toBe(false);
-    expect(TriageRequestSchema.safeParse({ rawInput: "   " }).success).toBe(
-      false
-    );
-    expect(TriageRequestSchema.safeParse({ rawInput: "ab" }).success).toBe(
-      false
-    );
+    expect(TriageRequestSchema.safeParse({ rawInput: "   " }).success).toBe(false);
+    expect(TriageRequestSchema.safeParse({ rawInput: "ab" }).success).toBe(false);
   });
 
   it("rejects rawInput exceeding 8000 characters", () => {
@@ -104,9 +96,7 @@ describe("TriageRequestSchema", () => {
   });
 
   it("rejects disallowed attachment MIME types and magic-byte mismatches", () => {
-    const htmlBase64 = Buffer.from("<script>alert(1)</script>").toString(
-      "base64"
-    );
+    const htmlBase64 = Buffer.from("<script>alert(1)</script>").toString("base64");
     const result = TriageRequestSchema.safeParse({
       rawInput: "Attached an invalid file",
       attachments: [
@@ -299,8 +289,7 @@ describe("ClinicalExtractionSchema & VerifiedTriageResponseSchema", () => {
         allergyConflicts: [],
         redFlagOverrides: [],
         verifiedAt: "2026-12-06T08:30:00.000Z",
-        disclaimer:
-          "Clinical decision support only. Call 108 or 112 in an emergency.",
+        disclaimer: "Clinical decision support only. Call 108 or 112 in an emergency.",
       },
     });
 

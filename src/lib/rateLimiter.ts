@@ -9,8 +9,8 @@ export interface RateLimitOptions {
   readonly windowMs?: number;
 }
 
-export const DEFAULT_RATE_LIMIT_MAX = 15;
-export const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
+const DEFAULT_RATE_LIMIT_MAX = 15;
+const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
 const MAX_TRACKED_KEYS = 2000;
 
 const requestLogStore = new Map<string, number[]>();
@@ -29,10 +29,7 @@ function pruneStaleEntries(now: number, windowMs: number): void {
 }
 
 function evictOldestIfAtCapacity(incomingKey: string): void {
-  if (
-    requestLogStore.has(incomingKey) ||
-    requestLogStore.size < MAX_TRACKED_KEYS
-  ) {
+  if (requestLogStore.has(incomingKey) || requestLogStore.size < MAX_TRACKED_KEYS) {
     return;
   }
   const oldestKey = requestLogStore.keys().next().value;
@@ -48,19 +45,13 @@ function evictOldestIfAtCapacity(incomingKey: string): void {
  * @param options - Optional window size and request quota overrides.
  * @returns Quota decision including remaining allowance and Retry-After seconds.
  */
-export function checkRateLimit(
-  key: string,
-  options: RateLimitOptions = {}
-): RateLimitResult {
+export function checkRateLimit(key: string, options: RateLimitOptions = {}): RateLimitResult {
   const maxRequests = options.maxRequests ?? DEFAULT_RATE_LIMIT_MAX;
   const windowMs = options.windowMs ?? DEFAULT_RATE_LIMIT_WINDOW_MS;
   const now = Date.now();
   const normalizedKey = key.trim() || "anonymous";
 
-  if (
-    now - lastPruneTimestamp >= windowMs ||
-    requestLogStore.size >= MAX_TRACKED_KEYS
-  ) {
+  if (now - lastPruneTimestamp >= windowMs || requestLogStore.size >= MAX_TRACKED_KEYS) {
     pruneStaleEntries(now, windowMs);
   }
 
@@ -71,9 +62,7 @@ export function checkRateLimit(
   if (activeTimestamps.length >= maxRequests) {
     const oldestActive = activeTimestamps[0];
     const retryAfterMs =
-      oldestActive !== undefined
-        ? Math.max(1000, oldestActive + windowMs - now)
-        : windowMs;
+      oldestActive !== undefined ? Math.max(1000, oldestActive + windowMs - now) : windowMs;
 
     requestLogStore.delete(normalizedKey);
     requestLogStore.set(normalizedKey, activeTimestamps);

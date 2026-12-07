@@ -27,10 +27,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run strict verification gates and production build
+      - name: Run format, lint, typecheck, architecture, knip, jscpd, coverage, security, and build
         env:
           LIVE_FDA_VERIFICATION_ENABLED: "false"
         run: npm run verify
+
+      - name: Run deterministic triage throughput benchmark
+        run: npm run perf:benchmark
 
       - name: Install Playwright Chromium browser
         run: npx playwright install --with-deps chromium

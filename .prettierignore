@@ -1,0 +1,12 @@
+.next/
+coverage/
+playwright-report/
+test-results/
+.stryker-tmp/
+package-lock.json
+.agent/
+.agents/
+.gemini/
+.impeccable/
+skills-lock.json
+AGENTS.md

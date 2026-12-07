@@ -43,10 +43,8 @@ function makeValidExtraction(): ClinicalExtraction {
         urgency: "STANDARD",
       },
     ],
-    emergencyDispatchScript:
-      "Clinically stable patient; routine outpatient follow-up.",
-    hospitalHandoffSummary:
-      "S: Sore throat x2d. B: Healthy. A: ESI 4 stable. R: Clinic review.",
+    emergencyDispatchScript: "Clinically stable patient; routine outpatient follow-up.",
+    hospitalHandoffSummary: "S: Sore throat x2d. B: Healthy. A: ESI 4 stable. R: Clinic review.",
     confidenceScore: 0.9,
   };
 }
@@ -178,11 +176,9 @@ describe("analyzeClinicalTriage", () => {
       .mockRejectedValueOnce({ status: 503 })
       .mockResolvedValueOnce({ text: JSON.stringify(makeValidExtraction()) });
 
-    const res = await analyzeClinicalTriage(
-      { rawInput: "Acute ear pain and fever" },
-      undefined,
-      { retryDelayMs: 1 }
-    );
+    const res = await analyzeClinicalTriage({ rawInput: "Acute ear pain and fever" }, undefined, {
+      retryDelayMs: 1,
+    });
 
     expect(res.esiLevel).toBe(4);
     expect(generateContentMock).toHaveBeenCalledTimes(3);
@@ -205,11 +201,9 @@ describe("analyzeClinicalTriage", () => {
       .mockRejectedValueOnce({ status: 503 })
       .mockResolvedValueOnce({ text: JSON.stringify(makeValidExtraction()) });
 
-    const res = await analyzeClinicalTriage(
-      { rawInput: "Acute ear pain and fever" },
-      undefined,
-      { retryDelayMs: 1 }
-    );
+    const res = await analyzeClinicalTriage({ rawInput: "Acute ear pain and fever" }, undefined, {
+      retryDelayMs: 1,
+    });
 
     expect(res.esiLevel).toBe(4);
     expect(generateContentMock).toHaveBeenCalledTimes(3);
@@ -222,11 +216,9 @@ describe("analyzeClinicalTriage", () => {
     generateContentMock.mockRejectedValue({ status: 503 });
 
     await expect(
-      analyzeClinicalTriage(
-        { rawInput: "High fever since morning" },
-        undefined,
-        { retryDelayMs: 1 }
-      )
+      analyzeClinicalTriage({ rawInput: "High fever since morning" }, undefined, {
+        retryDelayMs: 1,
+      })
     ).rejects.toMatchObject({
       code: "UPSTREAM_ERROR",
       statusCode: 502,
@@ -372,5 +364,41 @@ describe("analyzeClinicalTriage", () => {
 
     await vi.advanceTimersByTimeAsync(GEMINI_TIMEOUT_MS + 10);
     await assertion;
+  });
+
+  it("handles pre-aborted signals and aborts immediately during 503 backoff wait", async () => {
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await expect(
+      analyzeClinicalTriage({ rawInput: "Mild fever" }, preAborted.signal)
+    ).rejects.toMatchObject({ code: "CLIENT_ABORTED", statusCode: 499 });
+
+    const controller = new AbortController();
+    generateContentMock.mockRejectedValueOnce({ status: 503 });
+
+    const pending = analyzeClinicalTriage({ rawInput: "Mild fever" }, controller.signal, {
+      retryDelayMs: 5_000,
+    });
+    await Promise.resolve();
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({
+      code: "CLIENT_ABORTED",
+      statusCode: 499,
+    });
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops retrying if secondary attempt returns non-503 or non-object error", async () => {
+    generateContentMock
+      .mockRejectedValueOnce({ status: 503 })
+      .mockRejectedValueOnce("unexpected-string-failure");
+
+    await expect(
+      analyzeClinicalTriage({ rawInput: "Mild fever" }, undefined, {
+        retryDelayMs: 1,
+      })
+    ).rejects.toMatchObject({ code: "UPSTREAM_ERROR", statusCode: 502 });
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
   });
 });

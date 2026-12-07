@@ -1,7 +1,4 @@
-export type CompressibleImageMimeType =
-  | "image/jpeg"
-  | "image/png"
-  | "image/webp";
+export type CompressibleImageMimeType = "image/jpeg" | "image/png" | "image/webp";
 
 export interface ImageCompressionOptions {
   readonly maxWidth?: number;
@@ -16,15 +13,11 @@ export interface CompressedImageResult {
   readonly compressedBytes: number;
 }
 
-export const DEFAULT_MAX_IMAGE_WIDTH = 1280;
-export const DEFAULT_IMAGE_QUALITY = 0.8;
+const DEFAULT_MAX_IMAGE_WIDTH = 1280;
+const DEFAULT_IMAGE_QUALITY = 0.8;
 const MAX_SAFE_PNG_BYTES = 3.2 * 1024 * 1024;
 
-const COMPRESSIBLE_TYPES = new Set<string>([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
+const COMPRESSIBLE_TYPES = new Set<string>(["image/jpeg", "image/png", "image/webp"]);
 
 export function isCompressibleImageMimeType(
   mimeType: string
@@ -83,8 +76,7 @@ function loadImageElement(objectUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () =>
-      reject(new Error("Unable to decode the selected image file."));
+    img.onerror = () => reject(new Error("Unable to decode the selected image file."));
     img.src = objectUrl;
   });
 }

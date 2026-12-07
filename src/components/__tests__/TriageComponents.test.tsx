@@ -8,9 +8,7 @@ import { TriageResultDashboard } from "@/components/TriageResultDashboard";
 import { TriageWorkspace } from "@/components/TriageWorkspace";
 import type { VerifiedTriageResponse } from "@/schemas/triage";
 
-const PNG_BYTES = new Uint8Array([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00,
-]);
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
 
 function makeVerifiedEsi4(): VerifiedTriageResponse {
   return {
@@ -27,8 +25,7 @@ function makeVerifiedEsi4(): VerifiedTriageResponse {
         urgency: "STANDARD",
       },
     ],
-    emergencyDispatchScript:
-      "Clinically stable 74F post-discharge; routine primary care review.",
+    emergencyDispatchScript: "Clinically stable 74F post-discharge; routine primary care review.",
     hospitalHandoffSummary:
       "S: 74F mild dizziness x1d. B: Hypertension, T2DM; NKDA. A: ESI 4 stable. R: Clinic BP check.",
     confidenceScore: 0.92,
@@ -147,21 +144,15 @@ describe("MedBridge Component Flows & Accessibility", () => {
     });
 
     // Attachment-only submission succeeds with empty rawInput
-    expect(
-      screen.getByText(/Ready for triage \(attachment provided\)/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Ready for triage \(attachment provided\)/i)).toBeInTheDocument();
 
     // Remove 1 attachment -> count drops to 2 / 3
     await user.click(screen.getByRole("button", { name: /Remove rx1\.png/i }));
     expect(screen.getByText("2 / 3 files")).toBeInTheDocument();
 
-    await user.click(
-      screen.getByRole("button", { name: /Run Triage Verification/i })
-    );
+    await user.click(screen.getByRole("button", { name: /Run Triage Verification/i }));
     await waitFor(() => {
-      expect(
-        screen.getByRole("heading", { name: /ESI Level 4/i })
-      ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /ESI Level 4/i })).toBeInTheDocument();
     });
   });
 
@@ -213,9 +204,9 @@ describe("MedBridge Component Flows & Accessibility", () => {
     });
 
     await waitFor(() => {
-      expect(
-        (screen.getByLabelText(/Patient Narrative/i) as HTMLTextAreaElement).value
-      ).toContain("Patient has chest tightness and sweating");
+      expect((screen.getByLabelText(/Patient Narrative/i) as HTMLTextAreaElement).value).toContain(
+        "Patient has chest tightness and sweating"
+      );
     });
 
     await user.click(screen.getByRole("button", { name: /Stop Dictation/i }));
@@ -241,9 +232,7 @@ describe("MedBridge Component Flows & Accessibility", () => {
       screen.getByLabelText(/Patient Narrative/i),
       "Patient complains of severe migraine since 6am"
     );
-    await user.click(
-      screen.getByRole("button", { name: /Run Triage Verification/i })
-    );
+    await user.click(screen.getByRole("button", { name: /Run Triage Verification/i }));
 
     expect(
       screen.getByRole("heading", { name: /Processing Clinical Intake/i })
@@ -257,9 +246,9 @@ describe("MedBridge Component Flows & Accessibility", () => {
     expect(
       screen.getByText(/Clinical analysis cancelled\. Your intake notes are preserved\./i)
     ).toBeInTheDocument();
-    expect(
-      (screen.getByLabelText(/Patient Narrative/i) as HTMLTextAreaElement).value
-    ).toContain("severe migraine");
+    expect((screen.getByLabelText(/Patient Narrative/i) as HTMLTextAreaElement).value).toContain(
+      "severe migraine"
+    );
   });
 
   it("renders VERIFIED and FLAGGED_FOR_REVIEW dashboards, handles clipboard copy & failures, and passes axe", async () => {
@@ -282,19 +271,13 @@ describe("MedBridge Component Flows & Accessibility", () => {
     // Polite announcement for ESI 4 (assertive alert container mounted but empty)
     expect(screen.getByRole("alert")).toBeEmptyDOMElement();
     const statuses = screen.getAllByRole("status");
-    expect(statuses.some((el) => /ESI Level 4/i.test(el.textContent ?? ""))).toBe(
-      true
-    );
+    expect(statuses.some((el) => /ESI Level 4/i.test(el.textContent ?? ""))).toBe(true);
     expect(screen.getByText(/Cached verification/i)).toBeInTheDocument();
 
     // Test clipboard copy success on Dispatch Script and Handoff Brief
     await user.click(screen.getByRole("button", { name: /Copy Script/i }));
-    expect(writeTextMock).toHaveBeenCalledWith(
-      expect.stringContaining("Clinically stable 74F")
-    );
-    expect(
-      screen.getByText(/Emergency dispatch script copied to clipboard/i)
-    ).toBeInTheDocument();
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining("Clinically stable 74F"));
+    expect(screen.getByText(/Emergency dispatch script copied to clipboard/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Edit Intake Notes/i }));
     expect(onEditSpy).toHaveBeenCalledTimes(1);
@@ -310,9 +293,7 @@ describe("MedBridge Component Flows & Accessibility", () => {
 
     await user.click(screen.getByRole("button", { name: /Copy SBAR/i }));
     await waitFor(() => {
-      expect(
-        screen.getByText(/Clipboard access unavailable/i)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Clipboard access unavailable/i)).toBeInTheDocument();
     });
 
     const printMock = vi.spyOn(window, "print").mockImplementation(() => undefined);
@@ -347,21 +328,15 @@ describe("MedBridge Component Flows & Accessibility", () => {
     render(<TriageWorkspace />);
 
     // Empty form submit shows accessible inline validation prompt and focuses textarea
-    await user.click(
-      screen.getByRole("button", { name: /Run Triage Verification/i })
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      /Enter at least 3 characters/i
-    );
+    await user.click(screen.getByRole("button", { name: /Run Triage Verification/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Enter at least 3 characters/i);
     expect(screen.getByLabelText(/Patient Narrative/i)).toHaveFocus();
 
     await user.click(screen.getByRole("button", { name: /Voice Input/i }));
     act(() => {
       capturedOnError?.({ error: "not-allowed" });
     });
-    expect(
-      screen.getByText(/Microphone permission was denied/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Microphone permission was denied/i)).toBeInTheDocument();
 
     delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
   });
@@ -398,15 +373,10 @@ describe("MedBridge Component Flows & Accessibility", () => {
 
     const { container } = render(<TriageWorkspace />);
 
-    expect(
-      (screen.getByLabelText(/Age \(years\)/i) as HTMLInputElement).value
-    ).toBe("45");
+    expect((screen.getByLabelText(/Age \(years\)/i) as HTMLInputElement).value).toBe("45");
 
     // Change dictation language, type medications/allergies, toggle chips including NKDA
-    await user.selectOptions(
-      screen.getByLabelText(/Dictation language/i),
-      "en-US"
-    );
+    await user.selectOptions(screen.getByLabelText(/Dictation language/i), "en-US");
     const medsInput = screen.getByLabelText(/Current Medications/i);
     await user.clear(medsInput);
     await user.type(medsInput, "Lisinopril");
@@ -414,9 +384,7 @@ describe("MedBridge Component Flows & Accessibility", () => {
     await user.click(screen.getByRole("button", { name: "Penicillin" })); // toggles off
     await user.click(screen.getByRole("button", { name: "Sulfa" })); // toggles on
     await user.click(screen.getByRole("button", { name: "NKDA (None)" })); // resets to empty
-    expect(
-      (screen.getByLabelText(/Known Allergies/i) as HTMLInputElement).value
-    ).toBe("");
+    expect((screen.getByLabelText(/Known Allergies/i) as HTMLInputElement).value).toBe("");
 
     // Drop a PDF and an audio file onto dropzone
     const dropzone = container.querySelector(".border-dashed") as HTMLElement;
@@ -439,9 +407,7 @@ describe("MedBridge Component Flows & Accessibility", () => {
     await user.keyboard("{Control>}{Enter}{/Control}");
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("heading", { name: /ESI Level 4/i })
-      ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /ESI Level 4/i })).toBeInTheDocument();
     });
   });
 
@@ -470,12 +436,8 @@ describe("MedBridge Component Flows & Accessibility", () => {
       },
     };
     const { rerender } = render(<TriageResultDashboard result={withFdaResult} />);
-    expect(
-      screen.getByText(/FDA Drug-Label Checks \(OpenFDA\)/i)
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/FDA Boxed Warning \(WARFARIN\)/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/FDA Drug-Label Checks \(OpenFDA\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/FDA Boxed Warning \(WARFARIN\)/i)).toBeInTheDocument();
 
     const plainResult: VerifiedTriageResponse = {
       chiefComplaint: "Mild seasonal sneezing",
@@ -484,9 +446,7 @@ describe("MedBridge Component Flows & Accessibility", () => {
       extractedAllergies: [],
       vitalRedFlags: [],
       esiLevel: 5,
-      immediateActions: [
-        { step: 1, instruction: "Monitor at home.", urgency: "STANDARD" },
-      ],
+      immediateActions: [{ step: 1, instruction: "Monitor at home.", urgency: "STANDARD" }],
       emergencyDispatchScript: "No EMS required.",
       hospitalHandoffSummary: "Plain narrative handoff without SBAR tags.",
       confidenceScore: 0.85,
@@ -503,9 +463,7 @@ describe("MedBridge Component Flows & Accessibility", () => {
     rerender(<TriageResultDashboard result={plainResult} />);
 
     expect(screen.getByText(/No distinct symptoms listed/i)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Plain narrative handoff without SBAR tags/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Plain narrative handoff without SBAR tags/i)).toBeInTheDocument();
     expect(screen.getByText(/Verified not-a-valid-date/i)).toBeInTheDocument();
   });
 
@@ -525,9 +483,7 @@ describe("MedBridge Component Flows & Accessibility", () => {
     expect(screen.getByText("R · Recommendation")).toBeInTheDocument();
 
     rerender(<TriageWorkspace />);
-    await user.click(
-      screen.getByRole("button", { name: /Run Triage Verification/i })
-    );
+    await user.click(screen.getByRole("button", { name: /Run Triage Verification/i }));
     const narrative = screen.getByLabelText(/Patient Narrative/i);
     const describedBy = narrative.getAttribute("aria-describedby") ?? "";
     const errorEl = screen.getByRole("alert");
@@ -558,13 +514,8 @@ describe("MedBridge Component Flows & Accessibility", () => {
 
     const { unmount } = render(<TriageWorkspace />);
 
-    await user.selectOptions(
-      screen.getByLabelText(/Dictation language/i),
-      "hi-IN"
-    );
-    expect(
-      (screen.getByLabelText(/Dictation language/i) as HTMLSelectElement).value
-    ).toBe("hi-IN");
+    await user.selectOptions(screen.getByLabelText(/Dictation language/i), "hi-IN");
+    expect((screen.getByLabelText(/Dictation language/i) as HTMLSelectElement).value).toBe("hi-IN");
 
     await user.click(screen.getByRole("button", { name: /Voice Input/i }));
     act(() => {
@@ -589,9 +540,7 @@ describe("MedBridge Component Flows & Accessibility", () => {
       ThrowingSpeechRecognition;
 
     await user.click(screen.getByRole("button", { name: /Voice Input/i }));
-    expect(
-      screen.getByText(/Unable to start microphone dictation/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Unable to start microphone dictation/i)).toBeInTheDocument();
     delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
     unmount();
 

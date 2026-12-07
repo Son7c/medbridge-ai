@@ -21,9 +21,9 @@ export function TriageReadinessCard() {
             Triage &amp; Verification Readiness
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-[#52525B]">
-            Enter patient notes or select a sample clinical case to generate ESI
-            acuity scoring, safety-verified immediate actions, a 108/112
-            dispatch script, and an SBAR hospital handoff.
+            Enter patient notes or select a sample clinical case to generate ESI acuity scoring,
+            safety-verified immediate actions, a 108/112 dispatch script, and an SBAR hospital
+            handoff.
           </p>
         </div>
       </div>
@@ -37,15 +37,15 @@ export function TriageReadinessCard() {
             <li className="border-l-2 border-[#D6D1C7] py-0.5 pl-3">
               <span className="font-semibold">Symptoms &amp; Onset:</span>{" "}
               <span className="text-[#52525B]">
-                Chest pain, radiation, breathing difficulty, speech or facial
-                changes, and onset duration.
+                Chest pain, radiation, breathing difficulty, speech or facial changes, and onset
+                duration.
               </span>
             </li>
             <li className="border-l-2 border-[#D6D1C7] py-0.5 pl-3">
               <span className="font-semibold">Vitals &amp; Allergies:</span>{" "}
               <span className="text-[#52525B]">
-                SpO2 %, blood pressure, heart rate, known drug allergies, and
-                current patient medications.
+                SpO2 %, blood pressure, heart rate, known drug allergies, and current patient
+                medications.
               </span>
             </li>
           </ul>
@@ -57,13 +57,8 @@ export function TriageReadinessCard() {
           </h3>
           <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-5">
             {ESI_GUIDE.map((item) => (
-              <div
-                key={item.level}
-                className={`rounded-md border px-2.5 py-2 ${item.tone}`}
-              >
-                <div className="font-mono text-xs font-semibold">
-                  {item.level}
-                </div>
+              <div key={item.level} className={`rounded-md border px-2.5 py-2 ${item.tone}`}>
+                <div className="font-mono text-xs font-semibold">{item.level}</div>
                 <div className="mt-0.5 text-xs font-medium">{item.label}</div>
               </div>
             ))}
@@ -71,17 +66,12 @@ export function TriageReadinessCard() {
         </div>
 
         <div className="flex items-start gap-2.5 border-t border-[#D6D1C7] pt-4 text-xs text-[#18181B]">
-          <ShieldCheck
-            className="mt-0.5 h-4 w-4 shrink-0 text-[#047857]"
-            aria-hidden="true"
-          />
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#047857]" aria-hidden="true" />
           <p className="leading-relaxed">
-            <span className="font-semibold text-[#064E3B]">
-              Deterministic Safety Layer:
-            </span>{" "}
+            <span className="font-semibold text-[#064E3B]">Deterministic Safety Layer:</span>{" "}
             <span className="text-[#52525B]">
-              Every AI extraction is audited by rule-based red-flag ESI Level 1
-              escalation and drug-class allergy cross-checks before display.
+              Every AI extraction is audited by rule-based red-flag ESI Level 1 escalation and
+              drug-class allergy cross-checks before display.
             </span>
           </p>
         </div>

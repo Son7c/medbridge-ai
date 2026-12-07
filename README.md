@@ -45,30 +45,31 @@ flowchart TD
 Every AI extraction passes through three pure, auditable safety checks:
 
 1. **Critical Red-Flag Override (`CRITICAL_OVERRIDE`):**
-   - Strips negated clinical clauses (e.g., *"denies chest pain"*, *"no known allergies"*, *"no difficulty breathing"*) while stopping at commas and pivot words and preserving modified critical negative vitals (*"no radial pulse"*, *"no palpable pulse"*, *"no spontaneous breathing"*, *"no heartbeat"*, *"no response"*).
+   - Strips negated clinical clauses (e.g., _"denies chest pain"_, _"no known allergies"_, _"no difficulty breathing"_) while stopping at commas and pivot words and preserving modified critical negative vitals (_"no radial pulse"_, _"no palpable pulse"_, _"no spontaneous breathing"_, _"no heartbeat"_, _"no response"_).
    - Scans `rawInput`, `symptoms`, and `vitalRedFlags` for acute coronary syndrome / cardiac arrest, stroke FAST signs, unresponsiveness, severe hemorrhage, anaphylaxis / airway obstruction, and severe respiratory distress or `SpO2 < 90%`.
-   - If detected (or if Gemini already assigned `esiLevel: 1`), the engine ensures `esiLevel` is `1` (`CRITICAL_OVERRIDE` when escalated from a lower tier, preserving `VERIFIED` otherwise), ignores negated emergency instructions (e.g., *"Do not call 108 unless symptoms worsen"*), prepends a deterministic Step 1 `IMMEDIATE` 108/112 action if absent, and escalates non-urgent or negated dispatch scripts.
+   - If detected (or if Gemini already assigned `esiLevel: 1`), the engine ensures `esiLevel` is `1` (`CRITICAL_OVERRIDE` when escalated from a lower tier, preserving `VERIFIED` otherwise), ignores negated emergency instructions (e.g., _"Do not call 108 unless symptoms worsen"_), prepends a deterministic Step 1 `IMMEDIATE` 108/112 action if absent, and escalates non-urgent or negated dispatch scripts.
 2. **Drug-Class Allergy Cross-Check (`FLAGGED_FOR_REVIEW`):**
-   - Cross-references `extractedMedications`, `patientContext.currentMedications`, and affirmative `immediateActions` clauses (ignoring protective *"avoid / do not administer / hold"* clauses while catching mixed recommendations) against `patientContext.knownAllergies` and `extractedAllergies`.
+   - Cross-references `extractedMedications`, `patientContext.currentMedications`, and affirmative `immediateActions` clauses (ignoring protective _"avoid / do not administer / hold"_ clauses while catching mixed recommendations) against `patientContext.knownAllergies` and `extractedAllergies`.
    - Covers **9 deterministic drug classes** (Penicillins, Cephalosporins, NSAIDs, Sulfonamides, Opioids, Fluoroquinolones, Macrolides, ACE Inhibitors, Statins) plus direct unmapped allergen matching.
 3. **Low-Confidence Guardrail (`FLAGGED_FOR_REVIEW`):**
    - Flags extractions with `confidenceScore < 0.65` for clinician review without downgrading an active `CRITICAL_OVERRIDE`.
 
 ### Emergency Severity Index (ESI 1–5) Model
 
-| Level | Acuity | Clinical Criteria |
-| :--- | :--- | :--- |
+| Level     | Acuity                    | Clinical Criteria                                                                                                                          |
+| :-------- | :------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------- |
 | **ESI 1** | Resuscitation / Immediate | Immediate life-saving intervention required (cardiac arrest, `SpO2 < 90%`, anaphylaxis, stroke FAST, uncontrolled bleeding, unresponsive). |
-| **ESI 2** | Emergent / High Risk | High-risk presentation, severe pain/distress, or acute mental-status change requiring urgent ED evaluation. |
-| **ESI 3** | Urgent | Stable vitals; multiple diagnostic or therapeutic resources anticipated. |
-| **ESI 4** | Less Urgent | Stable complaint likely requiring a single outpatient or urgent-care resource. |
-| **ESI 5** | Non-Urgent | Low-acuity complaint appropriate for routine primary care or self-monitoring. |
+| **ESI 2** | Emergent / High Risk      | High-risk presentation, severe pain/distress, or acute mental-status change requiring urgent ED evaluation.                                |
+| **ESI 3** | Urgent                    | Stable vitals; multiple diagnostic or therapeutic resources anticipated.                                                                   |
+| **ESI 4** | Less Urgent               | Stable complaint likely requiring a single outpatient or urgent-care resource.                                                             |
+| **ESI 5** | Non-Urgent                | Low-acuity complaint appropriate for routine primary care or self-monitoring.                                                              |
 
 ---
 
 ## 3. How the Solution Works
 
 ### End-to-End User Flow
+
 1. **Multimodal Intake:** Users enter free-text clinical notes, dictate via live browser speech (`en-IN` / `hi-IN` / `en-US`), load one of three built-in clinical demo cases, or attach up to **3 files** (JPEG, PNG, WebP, WebM, MP3, PDF — attachment-only submissions are supported when users cannot type).
 2. **Client Optimization:** Images are resized on an HTML5 `<canvas>` (`<= 1280px` width, `<= 0.8` quality, with automatic oversized PNG-to-JPEG fallback) before upload; drafts persist in `sessionStorage` with undoable form clearing.
 3. **Server Extraction & Verification:** `POST /api/triage` applies rate limiting, streaming payload bounds, Zod + magic-byte validation, SHA-256 response caching, XML-isolated Gemini structured extraction (`responseJsonSchema`), and deterministic safety verification.
@@ -76,25 +77,27 @@ Every AI extraction passes through three pure, auditable safety checks:
 
 ### Modular Architecture
 
-| Layer | Modules | Responsibility |
-| :--- | :--- | :--- |
-| **Contracts** | `src/schemas/triage.ts` | Zod request/response schemas, MIME allowlist, base64 size math, magic-byte signature validation |
-| **Safety Engine** | `src/engine/verificationEngine.ts` | Pure deterministic red-flag overrides, negation scoping, 9-class drug allergy checks, confidence guardrails |
-| **AI & Drug Verification** | `src/services/geminiService.ts`, `src/services/openFdaService.ts` | `server-only` memoized `@google/genai` client (52s timeout, `503` retry + fallback) & concurrent OpenFDA drug-label verification (up to 3 deduplicated drugs, 3.5s timeout, `UNVERIFIED` fallback) |
-| **API Routes** | `src/app/api/triage/route.ts`, `src/app/api/health/route.ts` | `403` `Origin` guard, `415` JSON `Content-Type` guard, streaming 18 MB body guard, trusted-proxy rate limiting, LRU+TTL cache, `no-store` privacy headers, liveness probe |
-| **Utilities & Hooks** | `src/lib/*`, `src/hooks/*`, `src/data/*` | Rate limiter, SHA-256 cache, canvas image compression, attachment processor, API client, voice dictation & draft hooks |
-| **UI Components** | `src/components/*` | Focused, WCAG 2.1 AA components (`TriageWorkspace`, `TriageInputPanel`, `PatientNarrativeField`, `PatientContextFields`, `AttachmentDropzone`, `ProcessingStatusCard`, `TriageReadinessCard`, `TriageResultDashboard`, `EsiBanner`, `TriageSafetySections`, `HandoffBriefSection`) |
+| Layer                      | Modules                                                           | Responsibility                                                                                                                                                                                                                                                                     |
+| :------------------------- | :---------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Contracts**              | `src/schemas/triage.ts`                                           | Zod request/response schemas, MIME allowlist, base64 size math, magic-byte signature validation                                                                                                                                                                                    |
+| **Safety Engine**          | `src/engine/verificationEngine.ts`                                | Pure deterministic red-flag overrides, negation scoping, 9-class drug allergy checks, confidence guardrails                                                                                                                                                                        |
+| **AI & Drug Verification** | `src/services/geminiService.ts`, `src/services/openFdaService.ts` | `server-only` memoized `@google/genai` client (52s timeout, `503` retry + fallback) & concurrent OpenFDA drug-label verification (up to 3 deduplicated drugs, 3.5s timeout, `UNVERIFIED` fallback)                                                                                 |
+| **API Routes**             | `src/app/api/triage/route.ts`, `src/app/api/health/route.ts`      | `403` `Origin` guard, `415` JSON `Content-Type` guard, streaming 18 MB body guard, trusted-proxy rate limiting, LRU+TTL cache, `no-store` privacy headers, liveness probe                                                                                                          |
+| **Utilities & Hooks**      | `src/lib/*`, `src/hooks/*`, `src/data/*`                          | Rate limiter, SHA-256 cache, PII-redacting structured logger, canvas image compression, attachment processor, API client, voice dictation & draft hooks                                                                                                                            |
+| **UI Components**          | `src/components/*`                                                | Focused, WCAG 2.1 AA components (`TriageWorkspace`, `TriageInputPanel`, `PatientNarrativeField`, `PatientContextFields`, `AttachmentDropzone`, `ProcessingStatusCard`, `TriageReadinessCard`, `TriageResultDashboard`, `EsiBanner`, `TriageSafetySections`, `HandoffBriefSection`) |
 
 ### Efficiency & Resilience
+
 - **Transient HTTP `503` Recovery:** `analyzeClinicalTriage` in `src/services/geminiService.ts` retries the primary model once after an abortable `500ms` backoff on HTTP `503 UNAVAILABLE` and automatically falls back once to `GEMINI_FALLBACK_MODEL` (default `gemini-3.1-flash-lite`) within the shared 52s request budget (leaving 8s headroom before Next.js `maxDuration = 60`) before surfacing a normalized `502`.
 - **Client Image Compression & Incremental Caching:** Canvas resizing (`<= 1280px` longest edge across landscape and tall portrait images, `<= 0.8` quality, true MIME detection, white fill before PNG-to-JPEG fallback) paired with incremental SHA-256 LRU+TTL hashing (`50` entries, `5` min) avoids large string allocations and minimizes duplicate tokens.
 
 - **Concurrent OpenFDA Verification & Graceful Fallback:** `verifyMedicationsWithOpenFda` queries OpenFDA drug labels concurrently for up to 3 deduplicated medications with dosage/punctuation sanitization, a `3500ms` composed `AbortSignal.timeout`, and Zod validation, degrading cleanly to `UNVERIFIED` records if OpenFDA is offline (`LIVE_FDA_VERIFICATION_ENABLED=false` skips external lookups in E2E/offline runs).
 
 ### Testing & CI
-- **Offline-Runnable Vitest Suite & Coverage:** 14 test files covering 104 deterministic tests across schemas, magic-byte validation, clinical verification & negation rules, OpenFDA label verification/fallback, rate limiting, LRU/TTL caching, image compression & attachment processing, mocked Gemini service retry/fallback/error/timeout/abort handling, API routes (`200`, `400`, `403`, `413`, `415`, `429`, `499`, `500`, `502`, `504`), draft storage hooks, and UI workflows (`vitest.config.ts`, `src/test/setup.ts`). V8 coverage measures `96.36%` statements, `90.02%` branches, `96.15%` functions, and `97.13%` lines (enforcing `95% / 90% / 95% / 95%` thresholds via `npm run test:coverage`).
+
+- **Offline-Runnable Vitest Suite & Coverage:** 15 test files covering 109 deterministic tests across schemas, magic-byte validation, clinical verification & negation rules, OpenFDA label verification/fallback, PII-redacting logger, rate limiting, LRU/TTL caching, image compression & attachment processing, mocked Gemini service retry/fallback/error/timeout/abort handling, API routes (`200`, `400`, `403`, `413`, `415`, `429`, `499`, `500`, `502`, `504`), draft storage hooks, and UI workflows (`vitest.config.mts`, `src/test/setup.ts`). V8 coverage measures `96.74%` statements, `90.1%` branches, `97%` functions, and `97.56%` lines (enforcing `95% / 90% / 95% / 95%` thresholds via `npm run test:coverage`).
 - **Playwright E2E & WCAG 2.2 AA Audit (`e2e/triage.spec.ts`):** 6 E2E tests across `desktop-chromium` (`Desktop Chrome`) and `mobile-chromium` (`Pixel 7`) verifying Tab skip-link focus, layout overflow (`0`), `CRITICAL_OVERRIDE` ESI 1 triage flow, `Call 108` / `Call 112` `tel:` links, OpenFDA display, SBAR/JSON toggles, `502`/`503` retry recovery, and `0` `@axe-core/playwright` WCAG 2.2 AA violations.
-- **Automated CI & Secret Scanning (`.github/workflows/ci.yml`):** GitHub Actions runs `npm run verify` (typecheck, lint, test coverage, `npm audit --audit-level=high`, `scripts/check-secrets.mjs`, and Next.js build) plus `npm run test:e2e` on Node 22.
+- **Automated Quality, Architecture & CI Gates (`.github/workflows/ci.yml`):** GitHub Actions runs `npm run verify` (`format:check`, `lint` with `complexity <= 12` & `max-depth <= 3`, `typecheck`, `depcruise` architecture boundaries, `knip` dead-code check, `jscpd` clone check `< 3%`, `test:coverage`, `npm audit --audit-level=high`, `scripts/check-secrets.mjs`, and Next.js build), `npm run perf:benchmark`, and `npm run test:e2e` on Node 22.
 
 ---
 
@@ -122,6 +125,7 @@ MedBridge AI implements defense-in-depth security controls and WCAG 2.1 AA acces
 ## 6. Local Setup & Verification
 
 ### Prerequisites
+
 - Node.js 22+ and npm
 - A Gemini API key for live `/api/triage` inference (all tests run fully offline with mocks)
 
@@ -153,13 +157,13 @@ Open `http://localhost:3000`, select any of the three 1-click sample clinical sc
 ### Verification Commands
 
 ```bash
-# 1. Strict TypeScript check (0 errors)
-npm run typecheck
+# 1. Code formatting & ESLint complexity/depth check
+npm run format:check && npm run lint
 
-# 2. ESLint check (0 errors, 0 warnings)
-npm run lint
+# 2. Strict TypeScript, architecture boundaries, dead code & duplication gates
+npm run typecheck && npm run check:architecture && npm run check:unused && npm run check:duplication
 
-# 3. Full offline unit, route, component, hook, and vitest-axe test suite (104 tests)
+# 3. Full offline unit, route, component, hook, and vitest-axe test suite (109 tests)
 npm test
 
 # 4. Run full suite with V8 code coverage thresholds (95% stmts/funcs/lines, 90% branches)
@@ -168,8 +172,8 @@ npm run test:coverage
 # 5. Security dependency audit + repository secret scan
 npm run security:check
 
-# 6. Full verification pipeline (typecheck, lint, coverage, security:check, build)
-npm run verify
+# 6. Full verification pipeline & deterministic throughput benchmark
+npm run verify && npm run perf:benchmark
 
 # 7. Playwright Desktop + Mobile E2E & WCAG 2.2 AA suite (6 tests)
 npm run test:e2e

@@ -2,10 +2,7 @@
 
 import { type RefObject, useId } from "react";
 import { Mic, MicOff } from "lucide-react";
-import {
-  type DictationLanguage,
-  useVoiceDictation,
-} from "@/hooks/useVoiceDictation";
+import { type DictationLanguage, useVoiceDictation } from "@/hooks/useVoiceDictation";
 import { MAX_RAW_INPUT_LENGTH, MIN_RAW_INPUT_LENGTH } from "@/schemas/triage";
 
 export interface PatientNarrativeFieldProps {
@@ -57,7 +54,9 @@ export function PatientNarrativeField({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <label htmlFor={speechLangId} className="sr-only">Dictation language</label>
+          <label htmlFor={speechLangId} className="sr-only">
+            Dictation language
+          </label>
           <select
             id={speechLangId}
             value={speechLang}
@@ -82,7 +81,10 @@ export function PatientNarrativeField({
           >
             {isListening ? (
               <>
-                <span className="h-2 w-2 rounded-full bg-[#991B1B] motion-safe:animate-pulse" aria-hidden="true" />
+                <span
+                  className="h-2 w-2 rounded-full bg-[#991B1B] motion-safe:animate-pulse"
+                  aria-hidden="true"
+                />
                 <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
                 Stop Dictation
               </>
@@ -115,9 +117,7 @@ export function PatientNarrativeField({
         }}
         aria-invalid={Boolean(activeNarrativeError)}
         aria-describedby={
-          activeNarrativeError
-            ? `${narrativeErrorId} ${narrativeHintId}`
-            : narrativeHintId
+          activeNarrativeError ? `${narrativeErrorId} ${narrativeHintId}` : narrativeHintId
         }
         placeholder="Describe chief complaint, onset, vitals (e.g. SpO2, BP), medications, or paste discharge text…"
         autoComplete="off"
@@ -125,7 +125,10 @@ export function PatientNarrativeField({
         className="mt-2 block w-full rounded-md border border-[#D6D1C7] bg-[#F6F4EF]/75 px-3.5 py-2.5 text-sm leading-relaxed text-[#18181B] placeholder:text-[#52525B] focus-visible:border-[#0F766E] focus-visible:bg-[#FDFCF9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/25"
       />
 
-      <div id={narrativeHintId} className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div
+        id={narrativeHintId}
+        className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+      >
         <span className={hasClinicalInput ? "font-medium text-[#047857]" : "text-[#52525B]"}>
           {hasClinicalInput
             ? remainingNeeded === 0
@@ -148,7 +151,11 @@ export function PatientNarrativeField({
         </p>
       )}
       {speechStatus && (
-        <p role="status" aria-live="polite" className="mt-2 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-3 py-2 text-xs text-[#18181B]">
+        <p
+          role="status"
+          aria-live="polite"
+          className="mt-2 rounded-md border border-[#D6D1C7] bg-[#F6F4EF] px-3 py-2 text-xs text-[#18181B]"
+        >
           {speechStatus}
         </p>
       )}

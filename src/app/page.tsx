@@ -20,22 +20,14 @@ export default function HomePage() {
                 </span>
               </div>
               <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
-                <ShieldCheck
-                  className="h-3.5 w-3.5 shrink-0 text-[#0F766E]"
-                  aria-hidden="true"
-                />
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#0F766E]" aria-hidden="true" />
                 <span>Non-diagnostic clinical decision support</span>
               </p>
             </div>
           </div>
 
-          <nav
-            aria-label="Emergency services"
-            className="flex items-center gap-2 print:hidden"
-          >
-            <span className="hidden text-xs font-medium text-[#52525B] sm:inline">
-              India EMS:
-            </span>
+          <nav aria-label="Emergency services" className="flex items-center gap-2 print:hidden">
+            <span className="hidden text-xs font-medium text-[#52525B] sm:inline">India EMS:</span>
             <a
               href="tel:108"
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#991B1B]/30 bg-[#FEF2F2] px-3 py-1.5 font-mono text-xs font-semibold text-[#991B1B] transition-colors hover:border-[#991B1B]/60 hover:bg-[#FEE2E2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9]"
@@ -64,8 +56,8 @@ export default function HomePage() {
       <footer className="relative z-10 border-t border-[#D6D1C7] bg-[#FDFCF9] py-4 text-xs text-[#52525B] print:bg-white">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
           <p>
-            Non-diagnostic clinical structuring and decision support. Verify
-            findings with licensed clinicians.
+            Non-diagnostic clinical structuring and decision support. Verify findings with licensed
+            clinicians.
           </p>
           <p className="font-mono text-xs text-[#52525B]">
             Gemini Multimodal · Deterministic Verification

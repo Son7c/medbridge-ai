@@ -1,19 +1,9 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import {
-  AlertCircle,
-  FileText,
-  Loader2,
-  Paperclip,
-  Volume2,
-  X,
-} from "lucide-react";
+import { AlertCircle, FileText, Loader2, Paperclip, Volume2, X } from "lucide-react";
 import type { UploadedAttachment } from "@/data/triageConstants";
-import {
-  ALLOWED_ATTACHMENT_MIME_TYPES,
-  MAX_ATTACHMENTS,
-} from "@/schemas/triage";
+import { ALLOWED_ATTACHMENT_MIME_TYPES, MAX_ATTACHMENTS } from "@/schemas/triage";
 
 export interface AttachmentDropzoneProps {
   readonly attachments: readonly UploadedAttachment[];
@@ -77,10 +67,7 @@ export function AttachmentDropzone({
   return (
     <div className="border-t border-[#D6D1C7] pt-4">
       <div className="flex items-center justify-between gap-2">
-        <label
-          htmlFor={fileInputId}
-          className="text-sm font-semibold text-[#18181B]"
-        >
+        <label htmlFor={fileInputId} className="text-sm font-semibold text-[#18181B]">
           Supporting Documents &amp; Media (Optional)
         </label>
         <span className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-[#52525B]">
@@ -104,9 +91,7 @@ export function AttachmentDropzone({
           }
         }}
         className={`mt-2 flex flex-col items-center justify-center rounded-md border border-dashed px-4 py-4 text-center transition-colors focus-within:border-[#0F766E] focus-within:ring-2 focus-within:ring-[#0F766E]/25 ${
-          isDragging
-            ? "border-[#0F766E] bg-[#F0FDFA]"
-            : "border-[#D6D1C7] bg-[#F6F4EF]/75"
+          isDragging ? "border-[#0F766E] bg-[#F0FDFA]" : "border-[#D6D1C7] bg-[#F6F4EF]/75"
         }`}
       >
         <input
@@ -128,30 +113,20 @@ export function AttachmentDropzone({
         />
 
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <Paperclip
-            className="h-4 w-4 shrink-0 text-[#0F766E]"
-            aria-hidden="true"
-          />
+          <Paperclip className="h-4 w-4 shrink-0 text-[#0F766E]" aria-hidden="true" />
           <span className="text-xs text-[#52525B]">
-            Prescription photos, audio clips, or discharge PDFs (JPEG, PNG,
-            WebP, WebM, MP3, PDF · max 4&nbsp;MB each)
+            Prescription photos, audio clips, or discharge PDFs (JPEG, PNG, WebP, WebM, MP3, PDF ·
+            max 4&nbsp;MB each)
           </span>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={
-              isSubmitting ||
-              isProcessingFiles ||
-              attachments.length >= MAX_ATTACHMENTS
-            }
+            disabled={isSubmitting || isProcessingFiles || attachments.length >= MAX_ATTACHMENTS}
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#D6D1C7] bg-[#FDFCF9] px-3 py-1.5 text-xs font-semibold text-[#18181B] transition-colors hover:border-[#18181B]/45 hover:bg-[#EBE6DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FDFCF9] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[34px]"
           >
             {isProcessingFiles ? (
               <>
-                <Loader2
-                  className="h-3.5 w-3.5 motion-safe:animate-spin"
-                  aria-hidden="true"
-                />
+                <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />
                 Optimizing…
               </>
             ) : (
@@ -167,10 +142,7 @@ export function AttachmentDropzone({
           aria-live="assertive"
           className="mt-2 flex items-start gap-2 rounded-md border border-[#991B1B]/35 bg-[#FEF2F2] px-3 py-2 text-xs text-[#7F1D1D]"
         >
-          <AlertCircle
-            className="mt-0.5 h-4 w-4 shrink-0 text-[#991B1B]"
-            aria-hidden="true"
-          />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#991B1B]" aria-hidden="true" />
           <span>{attachmentError}</span>
         </div>
       )}
@@ -188,8 +160,7 @@ export function AttachmentDropzone({
                   {file.fileName ?? file.mimeType}
                 </div>
                 <div className="font-mono text-[10px] tabular-nums text-[#52525B]">
-                  {file.mimeType.split("/")[1]?.toUpperCase()} ·{" "}
-                  {formatByteSize(file.sizeBytes)}
+                  {file.mimeType.split("/")[1]?.toUpperCase()} · {formatByteSize(file.sizeBytes)}
                 </div>
               </div>
               <button

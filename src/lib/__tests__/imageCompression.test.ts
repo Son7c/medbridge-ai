@@ -66,18 +66,12 @@ describe("imageCompression", () => {
     }
 
     vi.stubGlobal("FileReader", FailingFileReader);
-    await expect(fileToBase64(file)).rejects.toThrow(
-      /Failed to read file contents/i
-    );
+    await expect(fileToBase64(file)).rejects.toThrow(/Failed to read file contents/i);
   });
 
   it("compresses JPEG via Canvas at <= 0.8 quality and revokes object URL", async () => {
-    const createObjectUrlSpy = vi
-      .spyOn(URL, "createObjectURL")
-      .mockReturnValue("blob:mock-jpeg");
-    const revokeObjectUrlSpy = vi
-      .spyOn(URL, "revokeObjectURL")
-      .mockImplementation(() => undefined);
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock-jpeg");
+    const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
 
     class MockImage {
       naturalWidth = 2560;
@@ -93,9 +87,7 @@ describe("imageCompression", () => {
     vi.stubGlobal("Image", MockImage);
 
     const drawImage = vi.fn();
-    const toDataURL = vi
-      .fn()
-      .mockReturnValue("data:image/jpeg;base64,/9j/4AAQSkZJRg==");
+    const toDataURL = vi.fn().mockReturnValue("data:image/jpeg;base64,/9j/4AAQSkZJRg==");
 
     vi.spyOn(document, "createElement").mockImplementation((tagName: string) => {
       if (tagName === "canvas") {
@@ -116,13 +108,7 @@ describe("imageCompression", () => {
     const compressed = await compressImageAttachment(file, { quality: 0.95 });
 
     expect(createObjectUrlSpy).toHaveBeenCalledWith(file);
-    expect(drawImage).toHaveBeenCalledWith(
-      expect.any(MockImage),
-      0,
-      0,
-      1280,
-      720
-    );
+    expect(drawImage).toHaveBeenCalledWith(expect.any(MockImage), 0, 0, 1280, 720);
     expect(toDataURL).toHaveBeenCalledWith("image/jpeg", 0.8);
     expect(compressed.mimeType).toBe("image/jpeg");
     expect(compressed.base64Data).toBe("/9j/4AAQSkZJRg==");
@@ -131,9 +117,7 @@ describe("imageCompression", () => {
 
   it("re-encodes oversized PNG attachments as JPEG and cleans up object URLs on image decode errors", async () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock-png");
-    const revokeSpy = vi
-      .spyOn(URL, "revokeObjectURL")
-      .mockImplementation(() => undefined);
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
 
     class MockPngImage {
       naturalWidth = 1000;
@@ -175,9 +159,7 @@ describe("imageCompression", () => {
     const pdfFile = new File(["%PDF-1.5"], "note.pdf", {
       type: "application/pdf",
     });
-    await expect(compressImageAttachment(pdfFile)).rejects.toThrow(
-      /Unsupported image format/i
-    );
+    await expect(compressImageAttachment(pdfFile)).rejects.toThrow(/Unsupported image format/i);
 
     // Error during decode still revokes object URL
     class ErrorImage {
@@ -190,9 +172,7 @@ describe("imageCompression", () => {
     vi.stubGlobal("Image", ErrorImage);
 
     await expect(
-      compressImageAttachment(
-        new File(["bad"], "bad.webp", { type: "image/webp" })
-      )
+      compressImageAttachment(new File(["bad"], "bad.webp", { type: "image/webp" }))
     ).rejects.toThrow(/Unable to decode/i);
     expect(revokeSpy).toHaveBeenCalledTimes(2);
   });

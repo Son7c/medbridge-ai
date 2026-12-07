@@ -55,17 +55,12 @@ export interface HandoffBriefSectionProps {
   readonly onCopy: (payload: string) => void;
 }
 
-export function HandoffBriefSection({
-  result,
-  isCopied,
-  onCopy,
-}: HandoffBriefSectionProps) {
+export function HandoffBriefSection({ result, isCopied, onCopy }: HandoffBriefSectionProps) {
   const [handoffView, setHandoffView] = useState<"sbar" | "json">("sbar");
 
   const sbarSections = parseSbarSections(result.hospitalHandoffSummary);
   const formattedJson = JSON.stringify(result, null, 2);
-  const handoffCopyPayload =
-    handoffView === "json" ? formattedJson : result.hospitalHandoffSummary;
+  const handoffCopyPayload = handoffView === "json" ? formattedJson : result.hospitalHandoffSummary;
 
   return (
     <section
@@ -74,10 +69,7 @@ export function HandoffBriefSection({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2">
-          <FileText
-            className="mt-1 h-5 w-5 shrink-0 text-[#0F766E]"
-            aria-hidden="true"
-          />
+          <FileText className="mt-1 h-5 w-5 shrink-0 text-[#0F766E]" aria-hidden="true" />
           <div>
             <h3
               id="handoff-heading"
@@ -86,8 +78,7 @@ export function HandoffBriefSection({
               Hospital Handoff Brief (SBAR &amp; Clinical JSON)
             </h3>
             <p className="mt-0.5 text-xs text-[#52525B]">
-              Structured clinician brief: Situation, Background, Assessment,
-              Recommendation.
+              Structured clinician brief: Situation, Background, Assessment, Recommendation.
             </p>
           </div>
         </div>
@@ -133,10 +124,7 @@ export function HandoffBriefSection({
           >
             {isCopied ? (
               <>
-                <Check
-                  className="h-3.5 w-3.5 text-[#047857]"
-                  aria-hidden="true"
-                />
+                <Check className="h-3.5 w-3.5 text-[#047857]" aria-hidden="true" />
                 Copied
               </>
             ) : (

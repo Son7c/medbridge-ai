@@ -3,9 +3,9 @@ import "server-only";
 import { z } from "zod";
 import type { FdaDrugAlert } from "@/schemas/triage";
 
-export const OPENFDA_ENDPOINT = "https://api.fda.gov/drug/label.json";
+const OPENFDA_ENDPOINT = "https://api.fda.gov/drug/label.json";
 export const OPENFDA_TIMEOUT_MS = 3_500;
-export const MAX_OPENFDA_MEDICATIONS = 3;
+const MAX_OPENFDA_MEDICATIONS = 3;
 
 const MAX_EXCERPT_LENGTH = 220;
 
@@ -27,7 +27,7 @@ const OpenFdaResponseSchema = z.object({
 /**
  * Checks whether live OpenFDA drug-label queries are enabled via environment configuration.
  */
-export function isLiveFdaVerificationEnabled(): boolean {
+function isLiveFdaVerificationEnabled(): boolean {
   const raw = process.env.LIVE_FDA_VERIFICATION_ENABLED?.trim().toLowerCase();
   return raw !== "false" && raw !== "0";
 }
@@ -51,9 +51,7 @@ export function sanitizeMedicationName(raw: string): string {
     .trim();
 }
 
-function deduplicateMedications(
-  medications: readonly string[]
-): readonly string[] {
+function deduplicateMedications(medications: readonly string[]): readonly string[] {
   const seen = new Set<string>();
   const unique: string[] = [];
 
@@ -107,15 +105,65 @@ function composeOpenFdaSignal(callerSignal?: AbortSignal): AbortSignal {
   return controller.signal;
 }
 
-function buildFallbackAlert(
-  medication: string,
-  summary: string,
-  sourceUrl: string
-): FdaDrugAlert {
+function buildFallbackAlert(medication: string, summary: string, sourceUrl: string): FdaDrugAlert {
   return {
     medication,
     status: "UNVERIFIED",
     summary,
+    sourceUrl,
+    retrievedAt: new Date().toISOString(),
+  };
+}
+
+function formatFdaLabelSummary(firstLabel: z.infer<typeof OpenFdaLabelSchema>): string {
+  const genericName = firstLabel.openfda?.generic_name?.[0]?.trim();
+  const boxedWarning = firstLabel.boxed_warning?.[0]?.trim();
+  const standardWarning = firstLabel.warnings?.[0]?.trim();
+  const genericTag = genericName ? ` (${genericName})` : "";
+
+  if (boxedWarning) {
+    return `FDA Boxed Warning${genericTag}: ${truncateExcerpt(boxedWarning)}`;
+  }
+  if (standardWarning) {
+    return `FDA Label Warning${genericTag}: ${truncateExcerpt(standardWarning)}`;
+  }
+  return `FDA drug label verified${genericTag}; no boxed warning listed.`;
+}
+
+async function parseOpenFdaJson(
+  response: Response,
+  medication: string,
+  sourceUrl: string
+): Promise<FdaDrugAlert> {
+  let rawJson: unknown;
+  try {
+    rawJson = (await response.json()) as unknown;
+  } catch {
+    return buildFallbackAlert(
+      medication,
+      "OpenFDA label verification unavailable due to malformed JSON response.",
+      sourceUrl
+    );
+  }
+
+  const parsed = OpenFdaResponseSchema.safeParse(rawJson);
+  if (!parsed.success) {
+    return buildFallbackAlert(
+      medication,
+      "OpenFDA label verification unavailable due to unexpected label schema.",
+      sourceUrl
+    );
+  }
+
+  const firstLabel = parsed.data.results?.[0];
+  if (!firstLabel) {
+    return buildFallbackAlert(medication, "No matching FDA drug label found.", sourceUrl);
+  }
+
+  return {
+    medication,
+    status: "VERIFIED",
+    summary: formatFdaLabelSummary(firstLabel),
     sourceUrl,
     retrievedAt: new Date().toISOString(),
   };
@@ -136,11 +184,7 @@ async function querySingleMedicationLabel(
     });
 
     if (response.status === 404) {
-      return buildFallbackAlert(
-        medication,
-        "No matching FDA drug label found.",
-        sourceUrl
-      );
+      return buildFallbackAlert(medication, "No matching FDA drug label found.", sourceUrl);
     }
 
     if (!response.ok) {
@@ -151,56 +195,7 @@ async function querySingleMedicationLabel(
       );
     }
 
-    let rawJson: unknown;
-    try {
-      rawJson = (await response.json()) as unknown;
-    } catch {
-      return buildFallbackAlert(
-        medication,
-        "OpenFDA label verification unavailable due to malformed JSON response.",
-        sourceUrl
-      );
-    }
-
-    const parsed = OpenFdaResponseSchema.safeParse(rawJson);
-    if (!parsed.success) {
-      return buildFallbackAlert(
-        medication,
-        "OpenFDA label verification unavailable due to unexpected label schema.",
-        sourceUrl
-      );
-    }
-
-    const firstLabel = parsed.data.results?.[0];
-    if (!firstLabel) {
-      return buildFallbackAlert(
-        medication,
-        "No matching FDA drug label found.",
-        sourceUrl
-      );
-    }
-
-    const genericName = firstLabel.openfda?.generic_name?.[0]?.trim();
-    const boxedWarning = firstLabel.boxed_warning?.[0]?.trim();
-    const standardWarning = firstLabel.warnings?.[0]?.trim();
-    const genericTag = genericName ? ` (${genericName})` : "";
-
-    let summary: string;
-    if (boxedWarning) {
-      summary = `FDA Boxed Warning${genericTag}: ${truncateExcerpt(boxedWarning)}`;
-    } else if (standardWarning) {
-      summary = `FDA Label Warning${genericTag}: ${truncateExcerpt(standardWarning)}`;
-    } else {
-      summary = `FDA drug label verified${genericTag}; no boxed warning listed.`;
-    }
-
-    return {
-      medication,
-      status: "VERIFIED",
-      summary,
-      sourceUrl,
-      retrievedAt: new Date().toISOString(),
-    };
+    return await parseOpenFdaJson(response, medication, sourceUrl);
   } catch {
     return buildFallbackAlert(
       medication,
@@ -228,9 +223,7 @@ export async function verifyMedicationsWithOpenFda(
   }
 
   const settled = await Promise.allSettled(
-    uniqueMedications.map((medication) =>
-      querySingleMedicationLabel(medication, callerSignal)
-    )
+    uniqueMedications.map((medication) => querySingleMedicationLabel(medication, callerSignal))
   );
 
   return settled.map((result, index) => {

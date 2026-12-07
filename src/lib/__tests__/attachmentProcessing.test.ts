@@ -66,10 +66,7 @@ describe("processAttachmentFiles", () => {
       type: "application/zip",
     });
 
-    const res = await processAttachmentFiles(
-      [validMp3, hugePdf, unsupported],
-      0
-    );
+    const res = await processAttachmentFiles([validMp3, hugePdf, unsupported], 0);
 
     expect(res.added).toHaveLength(1);
     expect(res.added[0]?.mimeType).toBe("audio/mpeg");

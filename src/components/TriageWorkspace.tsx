@@ -13,7 +13,10 @@ import { submitTriageRequest } from "@/lib/triageApiClient";
 import type { TriageRequest, VerifiedTriageResponse } from "@/schemas/triage";
 
 function parseCommaList(raw: string): string[] | undefined {
-  const items = raw.split(",").map((e) => e.trim()).filter((e) => e.length > 0);
+  const items = raw
+    .split(",")
+    .map((e) => e.trim())
+    .filter((e) => e.length > 0);
   return items.length > 0 ? items : undefined;
 }
 
@@ -25,6 +28,42 @@ function scrollElementIntoView(element: HTMLElement | null, mobileOnly = false):
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   element.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth", block: "start" });
+}
+
+function buildTriagePayload(params: {
+  readonly rawInput: string;
+  readonly ageInput: string;
+  readonly allergiesInput: string;
+  readonly medicationsInput: string;
+  readonly attachments: readonly UploadedAttachment[];
+}): TriageRequest {
+  const parsedAge = params.ageInput.trim() ? Number(params.ageInput.trim()) : undefined;
+  const knownAllergies = parseCommaList(params.allergiesInput);
+  const currentMedications = parseCommaList(params.medicationsInput);
+  const hasPatientContext =
+    parsedAge !== undefined || knownAllergies !== undefined || currentMedications !== undefined;
+
+  return {
+    rawInput: params.rawInput.trim(),
+    ...(params.attachments.length > 0
+      ? {
+          attachments: params.attachments.map((item) => ({
+            mimeType: item.mimeType,
+            base64Data: item.base64Data,
+            ...(item.fileName ? { fileName: item.fileName } : {}),
+          })),
+        }
+      : {}),
+    ...(hasPatientContext
+      ? {
+          patientContext: {
+            ...(parsedAge !== undefined ? { age: parsedAge } : {}),
+            ...(knownAllergies ? { knownAllergies } : {}),
+            ...(currentMedications ? { currentMedications } : {}),
+          },
+        }
+      : {}),
+  };
 }
 
 interface ClearedUndoState {
@@ -82,7 +121,9 @@ export function TriageWorkspace() {
         setClearedUndoState(null);
       }
     } catch {
-      setAttachmentError("Unable to read one of the selected files. Please verify the file and retry.");
+      setAttachmentError(
+        "Unable to read one of the selected files. Please verify the file and retry."
+      );
     } finally {
       setIsProcessingFiles(false);
     }
@@ -159,33 +200,13 @@ export function TriageWorkspace() {
     setClearedUndoState(null);
     if (ageError) return;
 
-    const parsedAge = ageInput.trim() ? Number(ageInput.trim()) : undefined;
-    const knownAllergies = parseCommaList(allergiesInput);
-    const currentMedications = parseCommaList(medicationsInput);
-    const hasPatientContext =
-      parsedAge !== undefined || knownAllergies !== undefined || currentMedications !== undefined;
-
-    const payload: TriageRequest = {
-      rawInput: rawInput.trim(),
-      ...(attachments.length > 0
-        ? {
-            attachments: attachments.map((item) => ({
-              mimeType: item.mimeType,
-              base64Data: item.base64Data,
-              ...(item.fileName ? { fileName: item.fileName } : {}),
-            })),
-          }
-        : {}),
-      ...(hasPatientContext
-        ? {
-            patientContext: {
-              ...(parsedAge !== undefined ? { age: parsedAge } : {}),
-              ...(knownAllergies ? { knownAllergies } : {}),
-              ...(currentMedications ? { currentMedications } : {}),
-            },
-          }
-        : {}),
-    };
+    const payload = buildTriagePayload({
+      rawInput,
+      ageInput,
+      allergiesInput,
+      medicationsInput,
+      attachments,
+    });
 
     abortControllerRef.current?.abort();
     const controller = new AbortController();
@@ -259,12 +280,20 @@ export function TriageWorkspace() {
 
       <div ref={resultsColumnRef} className="space-y-5 lg:col-span-7">
         {statusNotice && (
-          <div role="status" aria-live="polite" className="rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] px-4 py-3 text-sm text-[#18181B]">
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-lg border border-[#D6D1C7] bg-[#FDFCF9] px-4 py-3 text-sm text-[#18181B]"
+          >
             {statusNotice}
           </div>
         )}
         {errorMessage && (
-          <div role="alert" aria-live="assertive" className="flex items-start gap-3 rounded-lg border border-[#991B1B]/45 bg-[#FEF2F2] px-4 py-3.5 text-sm text-[#7F1D1D]">
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="flex items-start gap-3 rounded-lg border border-[#991B1B]/45 bg-[#FEF2F2] px-4 py-3.5 text-sm text-[#7F1D1D]"
+          >
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#991B1B]" aria-hidden="true" />
             <div>
               <p className="font-semibold text-[#7F1D1D]">Triage Request Notice</p>
@@ -272,7 +301,9 @@ export function TriageWorkspace() {
             </div>
           </div>
         )}
-        {isSubmitting && <ProcessingStatusCard elapsedSeconds={elapsedSeconds} onCancel={handleCancel} />}
+        {isSubmitting && (
+          <ProcessingStatusCard elapsedSeconds={elapsedSeconds} onCancel={handleCancel} />
+        )}
         {!isSubmitting && result && (
           <TriageResultDashboard
             result={result}

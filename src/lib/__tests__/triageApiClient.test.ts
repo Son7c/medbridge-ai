@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  formatApiErrorMessage,
-  submitTriageRequest,
-} from "@/lib/triageApiClient";
+import { formatApiErrorMessage, submitTriageRequest } from "@/lib/triageApiClient";
 import type { VerifiedTriageResponse } from "@/schemas/triage";
 
 function makeValidVerified(): VerifiedTriageResponse {
@@ -13,9 +10,7 @@ function makeValidVerified(): VerifiedTriageResponse {
     extractedAllergies: [],
     vitalRedFlags: [],
     esiLevel: 5,
-    immediateActions: [
-      { step: 1, instruction: "Hydrate and monitor.", urgency: "STANDARD" },
-    ],
+    immediateActions: [{ step: 1, instruction: "Hydrate and monitor.", urgency: "STANDARD" }],
     emergencyDispatchScript: "Clinically stable outpatient issue.",
     hospitalHandoffSummary: "S: Cough. B: None. A: ESI 5. R: Self-care.",
     confidenceScore: 0.9,
@@ -47,9 +42,7 @@ describe("triageApiClient", () => {
     expect(formatApiErrorMessage(429, null)).toMatch(/wait briefly/i);
     expect(formatApiErrorMessage(504, null)).toMatch(/timed out/i);
     expect(formatApiErrorMessage(502, null)).toMatch(/invalid response/i);
-    expect(formatApiErrorMessage(500, null, "Custom message")).toBe(
-      "Custom message"
-    );
+    expect(formatApiErrorMessage(500, null, "Custom message")).toBe("Custom message");
   });
 
   it("returns verified data and X-Cache status on valid 200 response", async () => {
@@ -83,8 +76,7 @@ describe("triageApiClient", () => {
     expect(badSchema).toEqual({
       ok: false,
       aborted: false,
-      errorMessage:
-        "Received an unexpected triage response format from the server.",
+      errorMessage: "Received an unexpected triage response format from the server.",
     });
 
     const abortErr = new Error("Aborted");
@@ -129,10 +121,7 @@ describe("triageApiClient", () => {
       )
     );
 
-    const fieldRes = await submitTriageRequest(
-      { rawInput: "hi" },
-      new AbortController().signal
-    );
+    const fieldRes = await submitTriageRequest({ rawInput: "hi" }, new AbortController().signal);
     expect(fieldRes).toEqual({
       ok: false,
       aborted: false,
@@ -156,10 +145,7 @@ describe("triageApiClient", () => {
       )
     );
 
-    const formRes = await submitTriageRequest(
-      { rawInput: "hi" },
-      new AbortController().signal
-    );
+    const formRes = await submitTriageRequest({ rawInput: "hi" }, new AbortController().signal);
     expect(formRes).toEqual({
       ok: false,
       aborted: false,
@@ -175,8 +161,7 @@ describe("triageApiClient", () => {
     expect(nonJson502).toEqual({
       ok: false,
       aborted: false,
-      errorMessage:
-        "Clinical AI service returned an invalid response. Please try again.",
+      errorMessage: "Clinical AI service returned an invalid response. Please try again.",
     });
 
     fetchMock.mockResolvedValueOnce(
