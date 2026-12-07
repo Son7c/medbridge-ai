@@ -54,10 +54,12 @@ function makeValidExtraction(): ClinicalExtraction {
 describe("analyzeClinicalTriage", () => {
   const originalApiKey = process.env.GEMINI_API_KEY;
   const originalModel = process.env.GEMINI_MODEL;
+  const originalFallbackModel = process.env.GEMINI_FALLBACK_MODEL;
 
   beforeEach(() => {
     process.env.GEMINI_API_KEY = "unit-test-secret-api-key";
     delete process.env.GEMINI_MODEL;
+    delete process.env.GEMINI_FALLBACK_MODEL;
     generateContentMock.mockReset();
     constructorSpy.mockReset();
   });
@@ -72,6 +74,11 @@ describe("analyzeClinicalTriage", () => {
       delete process.env.GEMINI_MODEL;
     } else {
       process.env.GEMINI_MODEL = originalModel;
+    }
+    if (originalFallbackModel === undefined) {
+      delete process.env.GEMINI_FALLBACK_MODEL;
+    } else {
+      process.env.GEMINI_FALLBACK_MODEL = originalFallbackModel;
     }
     vi.useRealTimers();
   });
@@ -144,17 +151,69 @@ describe("analyzeClinicalTriage", () => {
     });
   });
 
-  it("normalizes HTTP 503 overload and generic upstream failures without leaking API keys", async () => {
-    generateContentMock.mockRejectedValueOnce({ status: 503 });
+  it("retries once on transient 503 and recovers when retry succeeds", async () => {
+    generateContentMock
+      .mockRejectedValueOnce({ status: 503 })
+      .mockResolvedValueOnce({ text: JSON.stringify(makeValidExtraction()) });
+
+    const res = await analyzeClinicalTriage(
+      { rawInput: "Moderate fever since morning" },
+      undefined,
+      { retryDelayMs: 1 }
+    );
+
+    expect(res.esiLevel).toBe(4);
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+    expect((generateContentMock.mock.calls[0]?.[0] as { model: string }).model).toBe(
+      DEFAULT_GEMINI_MODEL
+    );
+    expect((generateContentMock.mock.calls[1]?.[0] as { model: string }).model).toBe(
+      DEFAULT_GEMINI_MODEL
+    );
+  });
+
+  it("falls back to gemini-3.1-flash-lite when primary returns 503 twice", async () => {
+    generateContentMock
+      .mockRejectedValueOnce({ status: 503 })
+      .mockRejectedValueOnce({ status: 503 })
+      .mockResolvedValueOnce({ text: JSON.stringify(makeValidExtraction()) });
+
+    const res = await analyzeClinicalTriage(
+      { rawInput: "Acute ear pain and fever" },
+      undefined,
+      { retryDelayMs: 1 }
+    );
+
+    expect(res.esiLevel).toBe(4);
+    expect(generateContentMock).toHaveBeenCalledTimes(3);
+    expect((generateContentMock.mock.calls[0]?.[0] as { model: string }).model).toBe(
+      "gemini-3.5-flash-lite"
+    );
+    expect((generateContentMock.mock.calls[1]?.[0] as { model: string }).model).toBe(
+      "gemini-3.5-flash-lite"
+    );
+    expect((generateContentMock.mock.calls[2]?.[0] as { model: string }).model).toBe(
+      "gemini-3.1-flash-lite"
+    );
+  });
+
+  it("normalizes HTTP 503 when both primary and fallback fail and strips secrets on generic upstream errors", async () => {
+    generateContentMock.mockRejectedValue({ status: 503 });
 
     await expect(
-      analyzeClinicalTriage({ rawInput: "High fever since morning" })
+      analyzeClinicalTriage(
+        { rawInput: "High fever since morning" },
+        undefined,
+        { retryDelayMs: 1 }
+      )
     ).rejects.toMatchObject({
       code: "UPSTREAM_ERROR",
       statusCode: 502,
       message: expect.stringMatching(/high demand/i),
     });
+    expect(generateContentMock).toHaveBeenCalledTimes(3);
 
+    generateContentMock.mockReset();
     generateContentMock.mockRejectedValueOnce(
       new Error("Request failed with unit-test-secret-api-key")
     );

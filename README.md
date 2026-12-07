@@ -80,20 +80,24 @@ Every AI extraction passes through three pure, auditable safety checks:
 | :--- | :--- | :--- |
 | **Contracts** | `src/schemas/triage.ts` | Zod request/response schemas, MIME allowlist, base64 size math, magic-byte signature validation |
 | **Safety Engine** | `src/engine/verificationEngine.ts` | Pure deterministic red-flag overrides, negation scoping, 9-class drug allergy checks, confidence guardrails |
-| **AI Service** | `src/services/geminiService.ts` | Server-only memoized `@google/genai` client, hoisted JSON schema, XML escaping, 60s timeout + client abort propagation |
+| **AI Service** | `src/services/geminiService.ts` | Server-only memoized `@google/genai` client, hoisted JSON schema, XML escaping, `503` retry + `gemini-3.1-flash-lite` fallback, 60s timeout + client abort propagation |
 | **API Routes** | `src/app/api/triage/route.ts`, `src/app/api/health/route.ts` | Streaming 18 MB body guard, rate limiting, LRU+TTL cache, `no-store` privacy headers, liveness probe |
 | **Utilities & Hooks** | `src/lib/*`, `src/hooks/*`, `src/data/*` | Rate limiter, SHA-256 cache, canvas image compression, attachment processor, API client, voice dictation & draft hooks |
 | **UI Components** | `src/components/*` | Focused, WCAG 2.1 AA components (`TriageWorkspace`, `TriageInputPanel`, `PatientNarrativeField`, `PatientContextFields`, `AttachmentDropzone`, `ProcessingStatusCard`, `TriageReadinessCard`, `TriageResultDashboard`, `EsiBanner`, `TriageSafetySections`, `HandoffBriefSection`) |
 
+### Efficiency & Resilience
+- **Transient HTTP `503` Recovery:** `analyzeClinicalTriage` in `src/services/geminiService.ts` retries the primary model once after an abortable `500ms` backoff on HTTP `503 UNAVAILABLE` and automatically falls back once to `GEMINI_FALLBACK_MODEL` (default `gemini-3.1-flash-lite`) within the shared 60s request budget before surfacing a normalized `502`.
+- **Client Image Compression & Caching:** Canvas resizing (`<= 1280px`, `<= 0.8` quality, PNG->JPEG fallback) paired with bounded SHA-256 LRU+TTL caching (`50` entries, `5` min) minimizes duplicate tokens and bandwidth.
+
 ### Testing
-- **Offline-Runnable Vitest Suite & Coverage:** 12 test files covering 77 deterministic tests across schemas, magic-byte validation, clinical verification & negation rules, rate limiting, LRU/TTL caching, image compression & attachment processing, mocked Gemini service error/timeout/abort handling, API routes (`200`, `400`, `413`, `429`, `499`, `500`, `502`, `504`), and UI workflows (`vitest.config.ts`, `src/test/setup.ts`). V8 coverage measures `93.51%` statements, `85.24%` branches, `94.6%` functions, and `94.58%` lines (enforcing `85% / 80% / 85% / 85%` thresholds via `npm run test:coverage`).
+- **Offline-Runnable Vitest Suite & Coverage:** 12 test files covering 79 deterministic tests across schemas, magic-byte validation, clinical verification & negation rules, rate limiting, LRU/TTL caching, image compression & attachment processing, mocked Gemini service retry/fallback/error/timeout/abort handling, API routes (`200`, `400`, `413`, `429`, `499`, `500`, `502`, `504`), and UI workflows (`vitest.config.ts`, `src/test/setup.ts`). V8 coverage measures `93.08%` statements, `84.77%` branches, `94.28%` functions, and `94.1%` lines (enforcing `85% / 80% / 85% / 85%` thresholds via `npm run test:coverage`).
 - **Automated Accessibility Verification:** `vitest-axe` runs WCAG 2.1 AA audits across initial intake, `VERIFIED`, `FLAGGED_FOR_REVIEW`, and `CRITICAL_OVERRIDE` dashboards, as well as the full `HomePage`.
 
 ---
 
-## 4. Security
+## 4. Security & Accessibility
 
-MedBridge AI implements defense-in-depth controls tailored to sensitive clinical intake workflows (full policy and threat model in [`SECURITY.md`](./SECURITY.md)):
+MedBridge AI implements defense-in-depth security controls and WCAG 2.1 AA accessibility tailored to high-stress clinical intake workflows (full details in [`SECURITY.md`](./SECURITY.md) and [`ACCESSIBILITY.md`](./ACCESSIBILITY.md)):
 
 - **Server-Only Secret Isolation:** `GEMINI_API_KEY` is accessed strictly on the server and never bundled, logged, or leaked in error responses. `.env*` files are gitignored (only `.env.example` is committed).
 - **Streaming DoS Cap & Magic-Byte Verification:** `POST /api/triage` incrementally counts UTF-8 bytes via `ReadableStream` and aborts at `18 MB` (`413`). Attachments are capped at 3 files (`<= 4 MB` decoded) across 7 allowed MIME types (`image/jpeg`, `image/png`, `image/webp`, `audio/webm`, `audio/mp3`, `audio/mpeg`, `application/pdf`) with binary header signature checks.
@@ -121,7 +125,7 @@ MedBridge AI implements defense-in-depth controls tailored to sensitive clinical
 ### Quick Start
 
 ```bash
-git clone [https://github.com/son7c/medbridge-ai.git](https://github.com/son7c/medbridge-ai.git)
+git clone https://github.com/Son7c/medbridge-ai.git
 cd medbridge-ai
 npm install
 cp .env.example .env.local
@@ -132,6 +136,7 @@ Configure `.env.local`:
 ```env
 GEMINI_API_KEY=your_actual_gemini_api_key
 GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite
 ```
 
 Run the development server:
@@ -144,19 +149,19 @@ Open `http://localhost:3000`, select any of the three 1-click sample clinical sc
 
 ### Verification Commands
 
-# 4. Run full suite with V8 code coverage thresholds
+```bash
+# 1. Strict TypeScript check (0 errors)
+npm run typecheck
+
+# 2. ESLint check (0 errors, 0 warnings)
+npm run lint
+
+# 3. Full offline unit, route, component, and vitest-axe accessibility test suite (79 tests)
+npm test
+
+# 4. Run full suite with V8 code coverage thresholds (85% stmts/funcs/lines, 80% branches)
 npm run test:coverage
 
 # 5. Production Next.js build
 npm run build
-```
-
-### Running Locally
-
-```bash
-npm run typecheck      # Strict TypeScript check (0 errors)
-npm run lint           # ESLint 10 + eslint-config-next (0 errors, 0 warnings)
-npm test               # 76 offline unit, route, component & vitest-axe tests
-npm run test:coverage  # V8 coverage report with enforced 85/80/85/85 thresholds
-npm run build          # Production Next.js build
 ```

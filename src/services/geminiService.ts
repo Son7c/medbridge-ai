@@ -12,7 +12,13 @@ import {
 } from "@/schemas/triage";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_FALLBACK_GEMINI_MODEL = "gemini-3.1-flash-lite";
 export const GEMINI_TIMEOUT_MS = 60_000;
+export const DEFAULT_503_RETRY_DELAY_MS = 500;
+
+export interface AnalyzeClinicalTriageOptions {
+  readonly retryDelayMs?: number;
+}
 
 const CLINICAL_EXTRACTION_JSON_SCHEMA = z.toJSONSchema(
   ClinicalExtractionSchema
@@ -158,6 +164,25 @@ function hasHttpStatus(error: unknown, statusCode: number): boolean {
   return (error as { readonly status?: unknown }).status === statusCode;
 }
 
+function waitAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal.aborted) {
+    return signal.aborted
+      ? Promise.reject(new DOMException("Aborted", "AbortError"))
+      : Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 function normalizeGeminiError(
   error: unknown,
   timeoutSignal: AbortSignal,
@@ -205,7 +230,8 @@ function normalizeGeminiError(
  */
 export async function analyzeClinicalTriage(
   request: TriageRequest,
-  callerSignal?: AbortSignal
+  callerSignal?: AbortSignal,
+  options: AnalyzeClinicalTriageOptions = {}
 ): Promise<ClinicalExtraction> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
@@ -224,8 +250,13 @@ export async function analyzeClinicalTriage(
     );
   }
 
-  const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  const primaryModel = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  const fallbackModel =
+    process.env.GEMINI_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_GEMINI_MODEL;
+  const retryDelayMs = options.retryDelayMs ?? DEFAULT_503_RETRY_DELAY_MS;
+
   const ai = getGeminiClient(apiKey);
+  const contents = buildMultimodalContents(request);
   const timeoutController = new AbortController();
   const combinedController = new AbortController();
 
@@ -272,22 +303,50 @@ export async function analyzeClinicalTriage(
       })
     : null;
 
+  const invokeModel = (targetModel: string) =>
+    ai.models.generateContent({
+      model: targetModel,
+      contents,
+      config: {
+        systemInstruction: CLINICAL_SYSTEM_PROMPT,
+        responseMimeType: "application/json",
+        responseJsonSchema: CLINICAL_EXTRACTION_JSON_SCHEMA,
+        temperature: 0.1,
+        ...(targetModel.startsWith("gemini-4")
+          ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+          : {}),
+        abortSignal: combinedSignal,
+      },
+    });
+
+  const executeWith503Resilience = async () => {
+    try {
+      return await invokeModel(primaryModel);
+    } catch (primaryError) {
+      if (!hasHttpStatus(primaryError, 503) || combinedSignal.aborted) {
+        throw primaryError;
+      }
+
+      await waitAbortable(retryDelayMs, combinedSignal);
+
+      try {
+        return await invokeModel(primaryModel);
+      } catch (retryError) {
+        if (
+          !hasHttpStatus(retryError, 503) ||
+          combinedSignal.aborted ||
+          fallbackModel === primaryModel
+        ) {
+          throw retryError;
+        }
+        return await invokeModel(fallbackModel);
+      }
+    }
+  };
+
   try {
     const candidates: Promise<{ text?: string }>[] = [
-      ai.models.generateContent({
-        model,
-        contents: buildMultimodalContents(request),
-        config: {
-          systemInstruction: CLINICAL_SYSTEM_PROMPT,
-          responseMimeType: "application/json",
-          responseJsonSchema: CLINICAL_EXTRACTION_JSON_SCHEMA,
-          temperature: 0.1,
-          ...(model.startsWith("gemini-4")
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-            : {}),
-          abortSignal: combinedSignal,
-        },
-      }),
+      executeWith503Resilience(),
       timeoutPromise,
     ];
     if (callerAbortPromise) {
