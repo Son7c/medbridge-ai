@@ -70,11 +70,13 @@ export function redactSensitiveFields<T>(input: T): T {
  */
 export function logEvent(level: LogLevel, message: string, context: LogContext): void {
   const sanitizedMessage = redactString(message);
-  const sanitizedContext = redactSensitiveFields(context);
+  const { requestId, ...restContext } = context;
+  const sanitizedContext = redactSensitiveFields(restContext);
   const payload = {
     timestamp: new Date().toISOString(),
     level,
     message: sanitizedMessage,
+    requestId,
     ...sanitizedContext,
   };
   const serialized = JSON.stringify(payload);

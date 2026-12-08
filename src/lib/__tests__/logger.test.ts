@@ -58,8 +58,9 @@ describe("logger and PII redaction", () => {
       latencyMs: 42,
       status: 200,
     });
+    const numericUuid = "6808e9ae-7125-4add-a000-f5a987654321";
     logEvent("warn", "Rate limit hit from 555-123-4567", {
-      requestId: "req-124",
+      requestId: numericUuid,
       stage: "triage.rate_limit",
       latencyMs: 1,
     });
@@ -82,7 +83,9 @@ describe("logger and PII redaction", () => {
     expect(Date.parse(String(infoParsed.timestamp))).not.toBeNaN();
 
     expect(warnSpy).toHaveBeenCalledTimes(1);
-    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("[REDACTED_PHONE]");
+    const warnParsed = JSON.parse(String(warnSpy.mock.calls[0]?.[0])) as Record<string, unknown>;
+    expect(warnParsed.requestId).toBe(numericUuid);
+    expect(warnParsed.message).toBe("Rate limit hit from [REDACTED_PHONE]");
 
     expect(errorSpy).toHaveBeenCalledTimes(1);
     expect(String(errorSpy.mock.calls[0]?.[0])).toContain("Bearer [REDACTED_TOKEN]");

@@ -107,7 +107,7 @@ See [`docs/TRACEABILITY.md`](./docs/TRACEABILITY.md) for the complete 6-pillar e
 
 ## 4. Security & Accessibility
 
-MedBridge AI implements defense-in-depth security controls and WCAG 2.1 AA accessibility tailored to high-stress clinical intake workflows (full details in [`SECURITY.md`](./SECURITY.md) and [`ACCESSIBILITY.md`](./ACCESSIBILITY.md)):
+MedBridge AI implements defense-in-depth security controls and WCAG 2.2 AA accessibility tailored to high-stress clinical intake workflows (full details in [`SECURITY.md`](./SECURITY.md) and [`ACCESSIBILITY.md`](./ACCESSIBILITY.md)):
 
 - **Server-Only Secret Isolation:** `GEMINI_API_KEY` is accessed strictly on the server and never bundled, logged, or leaked in error responses. `.env*` files are gitignored (only `.env.example` is committed).
 - **Streaming DoS Cap & Magic-Byte Verification:** `POST /api/triage` incrementally counts UTF-8 bytes via `ReadableStream` and aborts at `18 MB` (`413`). Attachments are capped at 3 files (`<= 4 MB` decoded) across 7 allowed MIME types (`image/jpeg`, `image/png`, `image/webp`, `audio/webm`, `audio/mp3`, `audio/mpeg`, `application/pdf`) with binary header signature checks.
